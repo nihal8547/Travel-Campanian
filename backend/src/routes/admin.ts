@@ -28,8 +28,63 @@ export async function adminRoutes(app: FastifyInstance) {
       (select count(*)::int from offers where status = 'published' and ends_at > now()) as "liveOffers",
       (select count(*)::int from content_reports where status = 'open') as reports,
       (select count(*)::int from users) as users,
+      (select count(*)::int from users where not is_anonymous) as "registeredUsers",
+      (select count(*)::int from users where created_at > now() - interval '24 hours') as "newUsers24h",
+      (select count(distinct user_id)::int from auth_sessions where last_used_at > now() - interval '24 hours') as "activeUsers24h",
+      (select count(distinct user_id)::int from auth_sessions where last_used_at > now() - interval '7 days') as "activeUsers7d",
+      (select count(*)::int from chat_messages where role = 'user' and created_at > now() - interval '24 hours') as "chats24h",
+      (select count(*)::int from plans) as plans,
       (select count(*)::int from push_tokens) as "pushDevices"`;
     return r;
+  });
+
+  // Users: who signed up, how to reach them, how active they are
+  app.get('/admin/users', async (req) => {
+    const q = (req.query ?? {}) as { q?: string; filter?: string; page?: string };
+    const page = Math.max(0, Number(q.page) || 0);
+    const like = q.q ? `%${String(q.q).trim().replace(/[%_\\]/g, '')}%` : null;
+    const filter = q.filter === 'registered' ? 'registered' : q.filter === 'guests' ? 'guests' : q.filter === 'admins' ? 'admins' : 'all';
+    const rows = await sql`select u.id, u.email, u.role, u.is_anonymous, u.created_at, u.last_login_at, u.disabled_at,
+        p.display_name, p.phone, p.locale, p.user_type, a.name_en as area,
+        (select max(last_used_at) from auth_sessions s where s.user_id = u.id) as last_active_at,
+        (select device from auth_sessions s where s.user_id = u.id order by last_used_at desc limit 1) as device,
+        (select count(*)::int from chat_messages m where m.user_id = u.id and m.role = 'user') as questions,
+        (select count(*)::int from plans pl where pl.user_id = u.id) as plans,
+        exists (select 1 from push_tokens t where t.user_id = u.id) as push
+      from users u left join profiles p on p.id = u.id left join areas a on a.id = p.home_area_id
+      where (${filter} = 'all' or (${filter} = 'registered' and not u.is_anonymous) or (${filter} = 'guests' and u.is_anonymous) or (${filter} = 'admins' and u.role = 'admin'))
+        and (${like}::text is null or u.email ilike ${like} or p.display_name ilike ${like} or p.phone ilike ${like})
+      order by coalesce((select max(last_used_at) from auth_sessions s where s.user_id = u.id), u.created_at) desc
+      limit 50 offset ${page * 50}`;
+    const [c] = await sql`select count(*)::int as n from users u left join profiles p on p.id = u.id
+      where (${filter} = 'all' or (${filter} = 'registered' and not u.is_anonymous) or (${filter} = 'guests' and u.is_anonymous) or (${filter} = 'admins' and u.role = 'admin'))
+        and (${like}::text is null or u.email ilike ${like} or p.display_name ilike ${like} or p.phone ilike ${like})`;
+    return { total: c.n, page, rows };
+  });
+
+  app.get('/admin/users/:id', async (req) => {
+    const id = (req.params as { id: string }).id;
+    if (!isUuid(id)) throw new HttpError(404, 'not_found');
+    const [user] = await sql`select u.id, u.email, u.role, u.is_anonymous, u.created_at, u.last_login_at, u.disabled_at, p.*
+      from users u left join profiles p on p.id = u.id where u.id = ${id}`;
+    if (!user) throw new HttpError(404, 'not_found');
+    const sessions = await sql`select device, created_at, last_used_at, expires_at, revoked_at from auth_sessions where user_id = ${id} order by last_used_at desc limit 10`;
+    const plans = await sql`select id, title, status, plan_date, created_at from plans where user_id = ${id} order by created_at desc limit 20`;
+    const questions = await sql`select text, created_at from chat_messages where user_id = ${id} and role = 'user' order by created_at desc limit 20`;
+    return { user, sessions, plans, questions };
+  });
+
+  // Block / unblock (signs the user out everywhere when blocking). Admins cannot block themselves.
+  app.patch('/admin/users/:id', async (req) => {
+    const me = await requireAdmin(req);
+    const id = (req.params as { id: string }).id;
+    const b = (req.body ?? {}) as { disabled?: boolean };
+    if (!isUuid(id) || id === me.id) throw new HttpError(400, 'bad_request');
+    if (b.disabled === true) {
+      await sql`update users set disabled_at = now() where id = ${id}`;
+      await sql`update auth_sessions set revoked_at = now() where user_id = ${id} and revoked_at is null`;
+    } else if (b.disabled === false) await sql`update users set disabled_at = null where id = ${id}`;
+    return { ok: true };
   });
 
   app.get('/admin/places', async () => sql`select id, google_place_id, name_en, category, indoor, shaded, family_friendly, avg_cost_qar, tags, status, location_refreshed_at

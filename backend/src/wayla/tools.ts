@@ -13,7 +13,7 @@ import { stopToRow } from '../tripdb.ts';
 export type Card =
   | { type: 'checks'; title: string; rows: Check[]; source: string; actions?: { label: string; url: string }[] }
   | { type: 'places'; items: { placeId: string; name: string; category: string; rating?: number; ratingCount?: number; costQarPp?: number; openNow?: boolean; photoUrl?: string | null; photoBy?: string; mapsUrl?: string }[] }
-  | { type: 'map'; from: string; to: string; minutes: number; km: number; traffic: string; points: LatLng[] }
+  | { type: 'map'; from: string; to: string; minutes: number; km: number; traffic: string; points: LatLng[]; live?: boolean }
   | { type: 'plan'; planId: string; title: string; status: string; stops: { name: string; time: string; checks: Check[] }[]; summary: Check[]; fixes: string[]; issues: string[]; rounds: number };
 
 export interface ToolCtx { userId: string; lang: string; location?: LatLng; cards: Card[]; liveChecks: number; sources?: { title: string; uri: string }[] }
@@ -51,7 +51,7 @@ async function searchPlaces(a: Record<string, unknown>, ctx: ToolCtx) {
     placeId: p.id, name: p.displayName?.text ?? '', category: categoryOf(p), rating: p.rating, ratingCount: p.userRatingCount, costQarPp: costPp(p),
     openNow: p.currentOpeningHours?.openNow, photoUrl: photos[i] ?? null, photoBy: p.photos?.[0]?.authorAttributions?.[0]?.displayName,
   })) });
-  return { places: top.map((p) => ({ place_id: p.id, name: p.displayName?.text, category: categoryOf(p), rating: p.rating, reviews: p.userRatingCount, lat: p.location?.latitude, lng: p.location?.longitude, cost_qar_pp: costPp(p), open_now: p.currentOpeningHours?.openNow, distance_km: near && p.location ? Math.round(distanceM(near, { lat: p.location.latitude, lng: p.location.longitude }) / 100) / 10 : undefined })) };
+  return { from: near ? (near === ctx.location ? 'user live location' : 'given point') : 'no location (distances unknown)', places: top.map((p) => ({ place_id: p.id, name: p.displayName?.text, category: categoryOf(p), rating: p.rating, reviews: p.userRatingCount, lat: p.location?.latitude, lng: p.location?.longitude, cost_qar_pp: costPp(p), open_now: p.currentOpeningHours?.openNow, distance_km: near && p.location ? Math.round(distanceM(near, { lat: p.location.latitude, lng: p.location.longitude }) / 100) / 10 : undefined })) };
 }
 
 async function getWeather(a: Record<string, unknown>, ctx: ToolCtx) {
@@ -62,7 +62,7 @@ async function getWeather(a: Record<string, unknown>, ctx: ToolCtx) {
   const w = weatherAt(hours, time);
   if (!w) return { error: 'no_forecast' };
   const hot = w.feelsLikeC >= 38;
-  ctx.cards.push({ type: 'checks', title: `${str(a.place_name) || 'Weather'} · ${dohaClock(time)}`, source: 'Google Weather', rows: [
+  ctx.cards.push({ type: 'checks', title: `${str(a.place_name) || 'Weather'} · ${dohaClock(time)}`, source: w.source ?? 'Live forecast', rows: [
     { key: 'temp', label: 'Temp', value: `${Math.round(w.tempC)}°C`, note: `Feels like ${Math.round(w.feelsLikeC)}°C · forecast`, status: hot ? 'warn' : 'good', kind: 'forecast', icon: 'sun' },
     ...(w.windKph !== undefined ? [{ key: 'wind', label: 'Wind', value: `${Math.round(w.windKph)} km/h`, note: w.condition ?? '', status: (w.windKph > 35 ? 'warn' : 'good') as 'warn' | 'good', kind: 'forecast' as const, icon: 'wind' as const }] : []),
   ] });
@@ -82,8 +82,8 @@ async function getRoute(a: Record<string, unknown>, ctx: ToolCtx) {
   }
   ctx.liveChecks++;
   const points = r.polyline ? thin(decodePolyline(r.polyline), 40) : [from, to];
-  ctx.cards.push({ type: 'map', from: str(a.from_name, 'You'), to: str(a.to_name), minutes: r.minutes, km: r.distanceKm, traffic: r.trafficLevel, points });
-  return { minutes: r.minutes, minutes_without_traffic: r.staticMinutes, distance_km: r.distanceKm, traffic: r.trafficLevel };
+  ctx.cards.push({ type: 'map', from: str(a.from_name, 'You'), to: str(a.to_name), minutes: r.minutes, km: r.distanceKm, traffic: r.trafficLevel, points, live: !r.estimate });
+  return { minutes: r.minutes, minutes_without_traffic: r.staticMinutes, distance_km: r.distanceKm, traffic: r.trafficLevel, ...(r.estimate ? { note: 'Estimate from distance and usual Doha rush hours (no live traffic feed). Say "about".' } : {}) };
 }
 
 async function listEvents(a: Record<string, unknown>, ctx: ToolCtx) {
@@ -175,7 +175,10 @@ async function makePlan(a: Record<string, unknown>, ctx: ToolCtx) {
       visitMin: Math.min(Math.max(num(s.visit_minutes, 60)!, 15), 300), fixedStart: s.fixed_start_time ? dohaToIso(date, str(s.fixed_start_time)) : undefined, estCostQarPp: cost });
   }
   if (!stops.length) return { error: 'no_valid_stops', hint: 'Use search_places first and pass google_place_id.' };
-  const origin = ctx.location ?? { lat: 25.2854, lng: 51.531 };
+  // Plans always start from where the user really is (live GPS from the app) or a start point they named. Never a guessed centre.
+  const named = num(a.start_lat) !== undefined && num(a.start_lng) !== undefined ? { lat: num(a.start_lat)!, lng: num(a.start_lng)! } : undefined;
+  const origin = named && inQatar(named) ? named : ctx.location;
+  if (!origin) return { error: 'need_start_location', hint: 'You do not have the user\'s live location. Ask them to turn on location in the app, or ask which area they start from, then call search_places for that area and pass start_lat/start_lng.' };
   const draft: PlanDraft = { title: str(a.title, 'My plan'), date, startAt, origin, partySize: num(a.party_size, 1)!, budgetQarPp: num(a.budget_qar_pp), transport: (str(a.transport, 'car') as PlanDraft['transport']), stops };
   const facts = liveFacts(ctx.lang);
   const report = await verifyPlan(draft, facts);

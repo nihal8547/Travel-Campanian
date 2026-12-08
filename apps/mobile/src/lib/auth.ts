@@ -60,7 +60,8 @@ export async function getToken(force = false): Promise<string> {
   return t;
 }
 
-export async function register(email: string, password: string) { await save(await post('/auth/register', { email, password, device: Platform.OS }, await getToken())); }
+export async function register(d: { name: string; phone: string; email: string; password: string }) { await save(await post('/auth/register', { ...d, device: Platform.OS }, await getToken())); }
+/** `email` can also be a mobile number. */
 export async function login(email: string, password: string) { await save(await post('/auth/login', { email, password, device: Platform.OS })); }
 
 /** Sign out of this phone. A fresh anonymous account is created on next use. */

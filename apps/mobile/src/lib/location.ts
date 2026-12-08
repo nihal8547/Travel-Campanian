@@ -2,6 +2,7 @@ import * as Location from 'expo-location';
 import * as TaskManager from 'expo-task-manager';
 import * as Notifications from 'expo-notifications';
 import { api } from './api';
+import { freshPos, startLive } from './liveLocation';
 
 export const TRIP_TASK = 'wayla-trip-location';
 
@@ -9,15 +10,13 @@ export interface Pos { lat: number; lng: number; accuracyM?: number }
 
 /** Approximate position for discovery (no precise location needed). */
 export async function currentPos(): Promise<Pos | null> {
-  const perm = await Location.getForegroundPermissionsAsync();
-  if (!perm.granted) return null;
-  const last = await Location.getLastKnownPositionAsync({ maxAge: 5 * 60000 });
-  const p = last ?? (await Location.getCurrentPositionAsync({ accuracy: Location.Accuracy.Balanced }).catch(() => null));
-  return p ? { lat: p.coords.latitude, lng: p.coords.longitude, accuracyM: p.coords.accuracy ?? undefined } : null;
+  const p = await freshPos();
+  return p ? { lat: p.lat, lng: p.lng, accuracyM: p.accuracyM } : null;
 }
 
 export async function askForeground(): Promise<boolean> {
   const r = await Location.requestForegroundPermissionsAsync();
+  if (r.granted) startLive();
   return r.granted;
 }
 

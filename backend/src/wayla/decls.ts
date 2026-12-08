@@ -20,6 +20,7 @@ export const DECLS: FunctionDecl[] = [
     parameters: { type: 'object', properties: { to: { type: 'string' }, month: { type: 'string' }, max_price_qar: { type: 'number' } }, required: ['to', 'month', 'max_price_qar'] } },
   { name: 'make_plan', description: 'Build and VERIFY a timed plan from places found with search_places (and events from list_events). The user approves it in the app afterwards.',
     parameters: { type: 'object', properties: {
+      start_lat: { type: 'number', description: 'Only if the user starts somewhere else than their live location' }, start_lng: { type: 'number' }, start_name: { type: 'string' },
       title: { type: 'string' }, date: { type: 'string', description: 'YYYY-MM-DD' }, start_time: { type: 'string', description: 'HH:mm Doha time' },
       party_size: { type: 'number' }, budget_qar_pp: { type: 'number' }, transport: { type: 'string', enum: ['car', 'metro', 'taxi', 'walk', 'mixed'] },
       stops: { type: 'array', items: { type: 'object', properties: { name: { type: 'string' }, google_place_id: { type: 'string' }, event_id: { type: 'string' }, lat: { type: 'number' }, lng: { type: 'number' }, category: { type: 'string' }, visit_minutes: { type: 'number' }, fixed_start_time: { type: 'string', description: 'HH:mm for events' }, est_cost_qar_pp: { type: 'number' } }, required: ['name', 'visit_minutes'] } },

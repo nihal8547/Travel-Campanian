@@ -1,3 +1,4 @@
+import { metnoHourly } from './metno.ts';
 // Google Maps Platform: Places API (New), Routes API, Weather API.
 // Terms: do not store Google content; only place IDs (forever) and lat/lng (max 30 days).
 // Free monthly caps per SKU (2026): Essentials 10k, Pro 5k, Enterprise 1k calls. Field masks keep us in the cheapest SKU.
@@ -109,7 +110,18 @@ export async function photoUri(photoName: string, maxWidthPx = 800): Promise<str
 
 export { openForWindow } from '../planner/hours.ts';
 
-export interface Route { minutes: number; staticMinutes: number; distanceKm: number; polyline?: string; trafficLevel: 'clear' | 'moderate' | 'heavy' | 'unknown' }
+export interface Route { minutes: number; staticMinutes: number; distanceKm: number; polyline?: string; trafficLevel: 'clear' | 'moderate' | 'heavy' | 'unknown'; estimate?: boolean }
+
+/** Typical Doha traffic by clock (Sun-Thu rush 6:30-8:30, 12:30-14:30, 16:30-19:30; Fri/Sat evenings busy). */
+export function dohaRush(iso: string): 'clear' | 'moderate' | 'heavy' {
+  const d = new Date(new Date(iso).getTime() + 3 * 3600e3);
+  const h = d.getUTCHours() + d.getUTCMinutes() / 60;
+  const day = d.getUTCDay(); // 5 Fri, 6 Sat
+  if (day === 5 || day === 6) return h >= 17 && h < 23 ? 'moderate' : 'clear';
+  if ((h >= 6.5 && h < 8.5) || (h >= 16.5 && h < 19.5)) return 'heavy';
+  if ((h >= 12.5 && h < 14.5) || (h >= 19.5 && h < 22)) return 'moderate';
+  return 'clear';
+}
 
 export async function computeRoute(from: LatLng, to: LatLng, departAt: string, mode: 'DRIVE' | 'TRANSIT' | 'WALK' = 'DRIVE'): Promise<Route> {
   if (isDummy()) {
@@ -118,9 +130,13 @@ export async function computeRoute(from: LatLng, to: LatLng, departAt: string, m
     const dLon = ((to.lng - from.lng) * Math.PI) / 180;
     const a = Math.sin(dLat / 2) ** 2 + Math.cos((from.lat * Math.PI) / 180) * Math.cos((to.lat * Math.PI) / 180) * Math.sin(dLon / 2) ** 2;
     const distanceKm = Math.round(R * 2 * Math.atan2(Math.sqrt(a), Math.sqrt(1 - a)) * 10) / 10;
-    const speedKmh = mode === 'WALK' ? 5 : mode === 'TRANSIT' ? 25 : 40;
-    const minutes = Math.max(3, Math.round((distanceKm / speedKmh) * 60));
-    return { minutes, staticMinutes: minutes, distanceKm, trafficLevel: mode === 'DRIVE' ? 'clear' : 'unknown' };
+    // No live traffic without a Google key: road distance ~1.3x straight line, slower in Doha rush hours (estimate only)
+    const rush = dohaRush(departAt);
+    const speedKmh = mode === 'WALK' ? 5 : mode === 'TRANSIT' ? 25 : rush === 'heavy' ? 28 : rush === 'moderate' ? 36 : 45;
+    const road = distanceKm * 1.3;
+    const minutes = Math.max(3, Math.round((road / speedKmh) * 60));
+    const staticMinutes = Math.max(3, Math.round((road / (mode === 'DRIVE' ? 45 : speedKmh)) * 60));
+    return { minutes, staticMinutes, distanceKm: Math.round(road * 10) / 10, trafficLevel: mode === 'DRIVE' ? rush : 'unknown', estimate: true };
   }
   const body: Record<string, unknown> = {
     origin: { location: { latLng: { latitude: from.lat, longitude: from.lng } } },
@@ -145,21 +161,16 @@ export async function computeRoute(from: LatLng, to: LatLng, departAt: string, m
   return { minutes, staticMinutes, distanceKm: Math.round(rt.distanceMeters / 100) / 10, polyline: rt.polyline?.encodedPolyline, trafficLevel };
 }
 
-export interface HourWeather { time: string; tempC: number; feelsLikeC: number; windKph?: number; rainProb?: number; condition?: string }
+export interface HourWeather { time: string; tempC: number; feelsLikeC: number; windKph?: number; rainProb?: number; condition?: string; source?: string }
 
 /** Google Weather API hourly forecast (up to 240 h) */
 export async function hourlyWeather(at: LatLng, hours = 48): Promise<HourWeather[]> {
-  if (isDummy()) {
-    const now = Date.now();
-    return Array.from({ length: Math.min(hours, 48) }, (_, i) => ({
-      time: new Date(now + i * 3600_000).toISOString(),
-      tempC: 28,
-      feelsLikeC: 29,
-      windKph: 14,
-      rainProb: 0,
-      condition: 'Clear',
-    }));
-  }
+  // No Google key (or Google fails): real live forecast from MET Norway instead of made-up numbers
+  if (isDummy()) return metnoHourly(at, hours);
+  try { return await googleHourly(at, hours); } catch { return metnoHourly(at, hours); }
+}
+
+async function googleHourly(at: LatLng, hours: number): Promise<HourWeather[]> {
   const u = `https://weather.googleapis.com/v1/forecast/hours:lookup?location.latitude=${at.lat}&location.longitude=${at.lng}&hours=${hours}&pageSize=${hours}`;
   const r = await g<{ forecastHours?: { interval: { startTime: string }; temperature?: { degrees: number }; feelsLikeTemperature?: { degrees: number }; wind?: { speed?: { value: number } }; precipitation?: { probability?: { percent: number } }; weatherCondition?: { description?: { text: string } } }[] }>(u);
   return (r.forecastHours ?? []).map((h) => ({
@@ -169,6 +180,7 @@ export async function hourlyWeather(at: LatLng, hours = 48): Promise<HourWeather
     windKph: h.wind?.speed?.value,
     rainProb: h.precipitation?.probability?.percent,
     condition: h.weatherCondition?.description?.text,
+    source: 'Google Weather',
   }));
 }
 

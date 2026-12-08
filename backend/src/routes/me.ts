@@ -1,6 +1,8 @@
 // Profile, consents, push tokens, inbox, reports, account export/delete (Qatar PDPPL + Google Play account deletion).
 import type { FastifyInstance } from 'fastify';
 import { sql } from '../db.ts';
+import { discover } from '../jobs/content.ts';
+import { normalizePhone } from '../auth/phone.ts';
 import { HttpError, isUuid, rateLimit, requireUser, str } from '../http.ts';
 
 const PROFILE_COLS = ['display_name', 'locale', 'user_type', 'home_area_id', 'interests', 'budget_level', 'has_kids', 'diet', 'transport_pref', 'weekend_drop', 'fare_alerts_push'] as const;
@@ -11,6 +13,15 @@ async function profileOf(id: string) {
   return p;
 }
 
+/** Auto-discover runs at most every 12 h (shared with the worker); the first Explore visit after that wakes it up. */
+export function kickDiscover(log: { error: (o: object, m?: string) => void }) {
+  if (!process.env.TAVILY_API_KEY && !process.env.GEMINI_API_KEY) return;
+  sql`insert into api_cache (key, value, expires_at) values ('discover:last-run', '{}'::jsonb, now() + interval '12 hours')
+      on conflict (key) do update set value = excluded.value, expires_at = excluded.expires_at where api_cache.expires_at < now() returning key`
+    .then((r) => { if (r.length) discover().catch((e) => log.error({ error: String(e).slice(0, 300) }, 'discover_failed')); })
+    .catch(() => {});
+}
+
 export async function meRoutes(app: FastifyInstance) {
   app.get('/me', async (req) => profileOf((await requireUser(req)).id));
 
@@ -19,6 +30,13 @@ export async function meRoutes(app: FastifyInstance) {
     const b = (req.body ?? {}) as Record<string, unknown>;
     const patch: Record<string, unknown> = {};
     for (const k of PROFILE_COLS) if (k in b) patch[k] = b[k];
+    if ('display_name' in b) { const n = str(b.display_name).trim().replace(/\s+/g, ' '); if (n.length < 2 || n.length > 60) throw new HttpError(400, 'bad_name', 'Please enter your name'); patch.display_name = n; }
+    if ('phone' in b) {
+      const ph = b.phone ? normalizePhone(str(b.phone)) : null;
+      if (b.phone && !ph) throw new HttpError(400, 'bad_phone', 'Please enter a valid mobile number');
+      if (ph) { const [t] = await sql`select 1 from profiles where phone = ${ph} and id <> ${u.id}`; if (t) throw new HttpError(409, 'phone_taken', 'This mobile number is used by another account'); }
+      patch.phone = ph;
+    }
     // Consents are stamped by the server clock; sending null withdraws consent.
     for (const k of ['ai_consent_at', 'location_consent_at'] as const) if (k in b) patch[k] = b[k] ? new Date().toISOString() : null;
     if (Object.keys(patch).length) {
@@ -104,10 +122,14 @@ export async function meRoutes(app: FastifyInstance) {
     const q = req.query as { from?: string; to?: string };
     const from = q.from && !Number.isNaN(Date.parse(q.from)) ? new Date(q.from).toISOString() : new Date().toISOString();
     const to = q.to && !Number.isNaN(Date.parse(q.to)) ? new Date(q.to).toISOString() : new Date(Date.now() + 14 * 864e5).toISOString();
+    // Verified (admin-published) events plus auto-found ones from the web (labelled, with source link) unless an admin removed them
+    const auto = process.env.AUTO_SHOW_DISCOVERED !== '0';
+    kickDiscover(req.log);
     return sql`select id, title_en, title_ar, category, venue_name, starts_at, ends_at, is_free, price_min_qar, ticket_url, nearest_metro, source_name, source_url,
-        st_y(location::geometry) as lat, st_x(location::geometry) as lng,
+        st_y(location::geometry) as lat, st_x(location::geometry) as lng, (status = 'published') as verified,
         (select storage_path from media m where m.target_type = 'event' and m.target_id = e.id::text) as image_path
-      from events e where status = 'published' and starts_at >= ${from} and starts_at <= ${to} order by starts_at limit 40`;
+      from events e where (status = 'published' or (${auto} and status = 'draft' and discovered_by = 'ai_search'))
+        and starts_at >= ${from} and starts_at <= ${to} order by starts_at limit 40`;
   });
 
   // History: the user's plans (newest first) with stop count and first stops

@@ -1,5 +1,17 @@
 # Changelog
 
+## 1.3.0 (versionCode 4) · 2026-12-08
+- Wayla chat rebuilt for real time: answers stream word by word (`POST /chat/stream`, NDJSON), live steps ("🌦️ Checking the weather", "🚗 Checking traffic"), cards appear as each check finishes. First line always answers the exact question.
+- Live data without a Google key: real weather from MET Norway (free, credit shown), Doha rush-hour traffic estimates clearly labelled. Every chat starts with live "now" weather.
+- Plans and distances always from the user's live location (or a start point they name), never a guessed centre.
+- Live location while the app is open (foreground watcher, pauses in background; no background tracking). Home shows your live area.
+- Animations everywhere: springy buttons with haptics, slide transitions, staggered card entrances, floating mascot, animated chips and cards in chat.
+- New Sign up / Sign in: name + mobile (country code) + email + password with show/hide, strength meter, inline checks. Sign in with email OR mobile.
+- New Me tab: profile header (avatar, name, mobile, email, plans/chats count), Edit profile, grouped settings.
+- Explore: auto-found events and offers shown straight away with "Found online" label + source link; admin approval marks them Verified. Discovery runs twice a day and on the first Explore visit after 12 h. "Flights home" removed from the app.
+- Admin: Users tab (name, mobile, email, type, joined, last active, device, questions, plans), search, filters, user detail, block/unblock, CSV export; more dashboard numbers; blue theme.
+- Fixes: text overflow in route/location and plan cards.
+
 ## 1.2.0 (versionCode 3) · 2026-12-08
 Fixes and polish from the 1.1.0 phone test.
 - Android back button now goes to the previous screen (other tabs go back to Home); only Home closes the app.

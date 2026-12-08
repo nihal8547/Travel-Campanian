@@ -3,6 +3,7 @@ import { ActivityIndicator, Pressable, ScrollView, StyleSheet, Text, View, type 
 import { SafeAreaView } from 'react-native-safe-area-context';
 import { C, F, R, shadow } from '@/lib/theme';
 import { Icon } from './Icon';
+import { PressableScale } from './Motion';
 
 export function Screen({ children, scroll = true, pad = true, bottomNav = true }: { children: React.ReactNode; scroll?: boolean; pad?: boolean; bottomNav?: boolean }) {
   const inner = <View style={{ padding: pad ? 18 : 0, paddingBottom: bottomNav ? 110 : 24, gap: 14 }}>{children}</View>;
@@ -28,21 +29,21 @@ export function Btn({ title, onPress, kind = 'primary', icon, loading, disabled,
   const bg = kind === 'primary' ? C.brand : kind === 'soft' ? C.plainBg : kind === 'danger' ? C.badBg : 'transparent';
   const fg = kind === 'primary' ? '#fff' : kind === 'danger' ? C.bad : C.text;
   return (
-    <Pressable accessibilityRole="button" accessibilityLabel={title} onPress={onPress} disabled={disabled || loading}
+    <PressableScale accessibilityRole="button" accessibilityLabel={title} onPress={onPress} disabled={disabled || loading}
       style={({ pressed }) => [{ minHeight: 48, borderRadius: R.btn, backgroundColor: bg, borderWidth: kind === 'ghost' ? 1 : 0, borderColor: C.line2, paddingHorizontal: 18, flexDirection: 'row', alignItems: 'center', justifyContent: 'center', gap: 8, opacity: pressed || disabled ? 0.7 : 1 }, style]}>
       {loading ? <ActivityIndicator color={fg} /> : icon ? <Icon name={icon} color={fg} size={18} /> : null}
       <Text style={{ color: fg, fontSize: F.body, fontWeight: '600' }}>{title}</Text>
-    </Pressable>
+    </PressableScale>
   );
 }
 
 export function Pill({ label, active, onPress, icon }: { label: string; active?: boolean; onPress?: () => void; icon?: string }) {
   return (
-    <Pressable accessibilityRole="button" accessibilityState={{ selected: !!active }} onPress={onPress}
+    <PressableScale accessibilityRole="button" accessibilityState={{ selected: !!active }} onPress={onPress}
       style={{ minHeight: 40, paddingHorizontal: 14, borderRadius: R.pill, borderWidth: 1, borderColor: active ? C.brand : C.line2, backgroundColor: active ? '#EAF1FD' : C.card, flexDirection: 'row', alignItems: 'center', gap: 6 }}>
       {icon ? <Icon name={icon} size={16} color={active ? C.brand : C.sub} /> : null}
       <Text style={{ color: active ? C.brand : C.text, fontWeight: active ? '600' : '400', fontSize: F.small }}>{label}</Text>
-    </Pressable>
+    </PressableScale>
   );
 }
 

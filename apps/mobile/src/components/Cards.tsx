@@ -27,7 +27,7 @@ export function CheckRow({ c }: { c: Check }) {
 export function ChecksCard({ card }: { card: Extract<Card, { type: 'checks' }> }) {
   return (
     <Box>
-      <Text style={{ fontWeight: '700', fontSize: F.h3, color: C.text }}>{card.title}</Text>
+      <Text numberOfLines={2} style={{ fontWeight: '700', fontSize: F.h3, color: C.text }}>{card.title}</Text>
       {card.rows.map((r) => <CheckRow key={r.key} c={r} />)}
       {card.actions?.length ? (
         <View style={{ flexDirection: 'row', flexWrap: 'wrap', gap: 8 }}>
@@ -90,14 +90,17 @@ export function MiniMap({ card }: { card: Extract<Card, { type: 'map' }> }) {
           <Circle cx={d.b[0]} cy={d.b[1]} r={7} fill={C.brand} />
         </Svg>
       </View>
-      <View style={[s.row, { justifyContent: 'space-between' }]}>
-        <P small>{card.from} → {card.to}</P>
-        <View style={s.row}>
+      <View style={[s.row, { justifyContent: 'space-between', alignItems: 'flex-start' }]}>
+        <View style={{ flex: 1, flexDirection: 'row', alignItems: 'center', gap: 6, minWidth: 0 }}>
+          <Icon name="pin" size={15} color={C.brand} />
+          <Text numberOfLines={2} style={{ flex: 1, fontSize: F.small, color: C.text, lineHeight: 18 }}>{card.from} → <Text style={{ fontWeight: '700' }}>{card.to}</Text></Text>
+        </View>
+        <View style={[s.row, { flexShrink: 0, gap: 6 }]}>
           <Icon name="clock" size={16} color={col} /><Text style={{ fontWeight: '700', color: col }}>{card.minutes} min</Text>
           <Text style={{ color: C.sub, fontSize: F.small }}>{card.km} km</Text>
         </View>
       </View>
-      <Text style={{ fontSize: F.tiny, color: C.faint }}>Traffic: {card.traffic} · live · Google Maps</Text>
+      <Text numberOfLines={2} style={{ fontSize: F.tiny, color: C.faint }}>Traffic: {card.traffic} · {card.live === false ? 'usual for this time (estimate)' : 'live · Google Maps'}</Text>
     </Box>
   );
 }
@@ -110,14 +113,14 @@ export function PlanCard({ card, onApprove, approving }: { card: Extract<Card, {
         <IconDot name={ok ? 'check' : 'flag'} fg={ok ? C.good : C.warn} bg={ok ? C.goodBg : C.warnBg} />
         <View style={{ flex: 1 }}>
           <Text style={{ fontWeight: '700', fontSize: F.h3 }}>{ok ? t('planReady') : t('needsReview')}</Text>
-          <Text style={{ fontSize: F.tiny, color: C.sub }}>{card.title} · checked {card.rounds}× live</Text>
+          <Text numberOfLines={2} style={{ fontSize: F.tiny, color: C.sub }}>{card.title} · checked {card.rounds}× live</Text>
         </View>
       </View>
       {card.stops.map((st, i) => (
         <View key={i} style={[s.row, { paddingVertical: 2 }]}>
           <Text style={{ width: 64, color: C.sub, fontSize: F.small }}>{st.time}</Text>
           <View style={{ width: 8, height: 8, borderRadius: 4, backgroundColor: C.brand }} />
-          <Text style={{ flex: 1, fontWeight: '600' }}>{st.name}</Text>
+          <Text numberOfLines={2} style={{ flex: 1, fontWeight: '600' }}>{st.name}</Text>
         </View>
       ))}
       {card.summary.map((c) => <CheckRow key={c.key} c={c} />)}

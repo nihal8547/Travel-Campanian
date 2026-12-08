@@ -10,12 +10,14 @@ import { SessionProvider, useSession } from '@/lib/session';
 import { setupChannels } from '@/lib/push';
 import { C } from '@/lib/theme';
 import { Nav } from '@/components/Nav';
+import { useLiveLocationLifecycle } from '@/lib/liveLocation';
 
 SplashScreen.preventAutoHideAsync().catch(() => {});
 
 function Gate() {
   const { ready, onboarded } = useSession();
   const path = usePathname();
+  useLiveLocationLifecycle();
   useEffect(() => {
     if (!ready) return;
     SplashScreen.hideAsync().catch(() => {});
@@ -41,7 +43,9 @@ function Gate() {
   if (!ready) return <View style={{ flex: 1, alignItems: 'center', justifyContent: 'center', backgroundColor: C.bg }}><ActivityIndicator color={C.brand} /></View>;
   return (
     <>
-      <Stack screenOptions={{ headerShown: false, contentStyle: { backgroundColor: C.bg }, animation: 'fade' }} />
+      <Stack screenOptions={{ headerShown: false, contentStyle: { backgroundColor: C.bg }, animation: 'slide_from_right', animationDuration: 260 }}>
+        {['index', 'wayla', 'trip', 'explore', 'profile'].map((n) => <Stack.Screen key={n} name={n} options={{ animation: 'fade', animationDuration: 180 }} />)}
+      </Stack>
       <Nav />
     </>
   );

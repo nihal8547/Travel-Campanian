@@ -50,6 +50,7 @@ async function generateWithGroq(opts: {
   functions?: FunctionDecl[];
   json?: boolean;
   temperature?: number;
+  onDelta?: (text: string) => void;
 }): Promise<{ content: Content; grounding: Grounding; blocked?: string }> {
   const messages: GroqMessage[] = [];
   if (opts.system) messages.push({ role: 'system', content: opts.system });
@@ -87,6 +88,7 @@ async function generateWithGroq(opts: {
     messages,
     temperature: opts.temperature ?? 0.6,
     max_completion_tokens: Number(process.env.GROQ_MAX_OUTPUT_TOKENS || 1200),
+    ...(opts.onDelta ? { stream: true } : {}),
     ...(opts.json ? { response_format: { type: 'json_object' } } : {}),
   };
   if (opts.functions?.length) {
@@ -117,6 +119,7 @@ async function generateWithGroq(opts: {
   }
   if (!res!.ok) throw new Error(`groq ${res!.status} ${res!.bodyUsed ? last429 : (await res!.text()).slice(0, 200)}`);
   res = res!;
+  if (opts.onDelta) return readGroqStream(res, opts.onDelta);
   const r = (await res.json()) as {
     choices?: { message?: { content?: string | null; tool_calls?: { id: string; function: { name: string; arguments: string } }[] } }[];
   };
@@ -131,6 +134,47 @@ async function generateWithGroq(opts: {
   return { content: { role: 'model', parts }, grounding: { sources: [] } };
 }
 
+/** Reads Groq's server-sent events: text pieces go to onDelta as they arrive, tool calls are stitched together. */
+async function readGroqStream(res: Response, onDelta: (t: string) => void): Promise<{ content: Content; grounding: Grounding }> {
+  const reader = res.body!.getReader();
+  const dec = new TextDecoder();
+  let buf = '';
+  let text = '';
+  const calls: { id?: string; name: string; args: string }[] = [];
+  const handle = (line: string) => {
+    if (!line.startsWith('data:')) return;
+    const data = line.slice(5).trim();
+    if (!data || data === '[DONE]') return;
+    let j: { choices?: { delta?: { content?: string | null; tool_calls?: { index: number; id?: string; function?: { name?: string; arguments?: string } }[] } }[]; error?: { message?: string } };
+    try { j = JSON.parse(data); } catch { return; }
+    if (j.error) throw new Error(`groq stream ${j.error.message ?? 'error'}`);
+    const d = j.choices?.[0]?.delta;
+    if (d?.content) { text += d.content; onDelta(d.content); }
+    for (const tc of d?.tool_calls ?? []) {
+      const c = (calls[tc.index] ??= { name: '', args: '' });
+      if (tc.id) c.id = tc.id;
+      if (tc.function?.name) c.name += tc.function.name;
+      if (tc.function?.arguments) c.args += tc.function.arguments;
+    }
+  };
+  for (;;) {
+    const { done, value } = await reader.read();
+    if (done) break;
+    buf += dec.decode(value, { stream: true });
+    let i;
+    while ((i = buf.indexOf('\n')) >= 0) { handle(buf.slice(0, i).trim()); buf = buf.slice(i + 1); }
+  }
+  if (buf.trim()) handle(buf.trim());
+  const parts: Part[] = [];
+  if (text) parts.push({ text });
+  calls.filter(Boolean).forEach((c, idx) => {
+    let args: Record<string, unknown> = {};
+    try { args = JSON.parse(c.args || '{}'); } catch { args = {}; }
+    parts.push({ functionCall: { name: c.name, args, id: c.id ?? `${c.name}_${idx}` } });
+  });
+  return { content: { role: 'model', parts }, grounding: { sources: [] } };
+}
+
 export async function generate(opts: {
   model?: string;
   system?: string;
@@ -140,9 +184,18 @@ export async function generate(opts: {
   json?: boolean;
   temperature?: number;
   responseModalities?: string[];
+  /** Streams answer text as it is written (Groq). Other providers call it once with the whole text. */
+  onDelta?: (text: string) => void;
 }): Promise<{ content: Content; grounding: Grounding; blocked?: string }> {
   if (process.env.GROQ_API_KEY && !opts.responseModalities?.includes('IMAGE')) {
     return generateWithGroq(opts);
+  }
+  if (opts.onDelta) {
+    const { onDelta, ...rest } = opts;
+    const r = await generate(rest);
+    const t = textOf(r.content);
+    if (t && !callsOf(r.content).length) onDelta(t);
+    return r;
   }
   const tools: Record<string, unknown>[] = [];
   if (opts.functions?.length) tools.push({ functionDeclarations: opts.functions });

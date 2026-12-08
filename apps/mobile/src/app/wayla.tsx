@@ -3,7 +3,7 @@ import { Alert, FlatList, Keyboard, KeyboardAvoidingView, Linking, Platform, Pre
 import { useLocalSearchParams, router } from 'expo-router';
 import { SafeAreaView, useSafeAreaInsets } from 'react-native-safe-area-context';
 import { AudioModule, RecordingPresets, useAudioRecorder } from 'expo-audio';
-import { api, ApiError, type Card, type Reply } from '@/lib/api';
+import { api, ApiError, chatStream, type Card, type Reply } from '@/lib/api';
 import { useSession } from '@/lib/session';
 import { currentPos } from '@/lib/location';
 import { toBase64 } from '@/lib/base64';
@@ -16,8 +16,10 @@ import { SearchSuggestions } from '@/components/SearchSuggestions';
 import { Btn, H, P } from '@/components/ui';
 import { RichText } from '@/components/RichText';
 import { Typing } from '@/components/Typing';
+import { Appear, Float, PressableScale } from '@/components/Motion';
+import Animated, { FadeIn, FadeInDown, ZoomIn } from 'react-native-reanimated';
 
-type Msg = { id: string; who: 'user' | 'bot'; text: string; reply?: Reply; messageId?: string; login?: boolean };
+type Msg = { id: string; who: 'user' | 'bot'; text: string; reply?: Reply; messageId?: string; login?: boolean; live?: boolean; status?: string; steps?: string[]; liveCards?: Card[] };
 
 export default function Wayla() {
   const { q, session: openSession } = useLocalSearchParams<{ q?: string; session?: string }>();
@@ -45,17 +47,28 @@ export default function Wayla() {
     setDraft('');
     setMsgs((x) => [...x, { id: `u${Date.now()}`, who: 'user', text: m }]);
     setBusy(true);
+    // Live bot bubble that fills in as the server streams status lines, cards and text
+    const botId = `b${Date.now()}`;
+    setMsgs((x) => [...x, { id: botId, who: 'bot', text: '', live: true, status: '✨ Reading your question', steps: [], liveCards: [] }]);
+    const patch = (f: (b: Msg) => Msg) => setMsgs((x) => x.map((mm) => (mm.id === botId ? f(mm) : mm)));
     try {
       const pos = await currentPos();
-      const r = await api.chat({ sessionId: session.current, message: m, location: pos ? { lat: pos.lat, lng: pos.lng } : undefined, locale: locale() });
+      const r = await chatStream({ sessionId: session.current, message: m, location: pos ? { lat: pos.lat, lng: pos.lng } : undefined, locale: locale() }, (e) => {
+        if (e.type === 'session') session.current = e.sessionId;
+        else if (e.type === 'status') patch((b) => ({ ...b, status: e.text, steps: b.status && b.status !== e.text && !b.status.startsWith('✨') && !b.status.startsWith('✍️') ? [...(b.steps ?? []), b.status] : b.steps }));
+        else if (e.type === 'card') patch((b) => ({ ...b, liveCards: [...(b.liveCards ?? []), e.card] }));
+        else if (e.type === 'delta') patch((b) => ({ ...b, text: b.text + e.text }));
+        else if (e.type === 'reset') patch((b) => ({ ...b, text: '' }));
+      });
       session.current = r.sessionId;
-      setMsgs((x) => [...x, { id: `b${Date.now()}`, who: 'bot', text: r.reply.text, reply: r.reply, messageId: r.messageId }]);
+      patch((b) => ({ ...b, live: false, text: r.reply.text, reply: r.reply, messageId: r.messageId }));
     } catch (e) {
       const code = e instanceof ApiError ? e.code : '';
+      setMsgs((x) => x.filter((mm) => mm.id !== botId));
       if (code === 'login_required') {
         Keyboard.dismiss();
         setMsgs((x) => [...x, { id: `e${Date.now()}`, who: 'bot', login: true, text: "You've used your 2 free questions 🎉 Sign in or create a free account to keep chatting with me." }]);
-      } else setMsgs((x) => [...x, { id: `e${Date.now()}`, who: 'bot', text: code === 'rate_limited' ? 'Phew, lots of questions! Give me a few minutes 😊' : t('error') }]);
+      } else setMsgs((x) => [...x, { id: `e${Date.now()}`, who: 'bot', text: code === 'rate_limited' ? 'Phew, lots of questions! Give me a few minutes 😊' : code === 'ai_unavailable' ? 'I am a bit busy right now 😅 Please try again in a minute.' : t('error') }]);
     } finally { setBusy(false); }
   }, [busy]);
 
@@ -160,17 +173,37 @@ export default function Wayla() {
       <KeyboardAvoidingView style={{ flex: 1 }} behavior="padding" keyboardVerticalOffset={0}>
         <FlatList ref={list} data={msgs} keyExtractor={(m) => m.id} contentContainerStyle={{ padding: 16, gap: 12, paddingBottom: 16 }}
           onContentSizeChange={() => list.current?.scrollToEnd({ animated: true })}
-          ListEmptyComponent={<View style={{ alignItems: 'center', gap: 10, marginTop: 60 }}><Mascot size={72} /><H>{t('meetWayla')}</H><P sub style={{ textAlign: 'center' }}>{t('meetSub')}</P></View>}
+          ListEmptyComponent={<Appear style={{ alignItems: 'center', gap: 10, marginTop: 60 }}><Float amp={6}><Mascot size={72} /></Float><H>{t('meetWayla')}</H><P sub style={{ textAlign: 'center' }}>{t('meetSub')}</P></Appear>}
           renderItem={({ item: m }) => m.who === 'user' ? (
-            <View style={{ alignSelf: 'flex-end', maxWidth: '85%', backgroundColor: C.brand, borderRadius: 18, borderBottomRightRadius: 6, padding: 12 }}>
-              <Text style={{ color: '#fff', fontSize: F.body }}>{m.text}</Text>
-            </View>
-          ) : (
-            <View style={{ gap: 8 }}>
-              {m.reply ? <Text style={{ fontSize: F.tiny, color: C.faint }}>{t('steps')(m.reply.steps.thought, m.reply.steps.liveChecks)}</Text> : null}
-              <View style={{ alignSelf: 'flex-start', maxWidth: '92%', backgroundColor: C.card, borderWidth: 1, borderColor: C.line, borderRadius: 18, borderBottomLeftRadius: 6, padding: 12 }}>
-                <RichText text={m.text} />
+            <Appear>
+              <View style={{ alignSelf: 'flex-end', maxWidth: '85%', backgroundColor: C.brand, borderRadius: 18, borderBottomRightRadius: 6, padding: 12 }}>
+                <Text style={{ color: '#fff', fontSize: F.body }}>{m.text}</Text>
               </View>
+            </Appear>
+          ) : (
+            <Appear style={{ gap: 8 }}>
+              {m.live && m.steps?.length ? (
+                <View style={{ gap: 4 }}>
+                  {m.steps.map((st, i) => (
+                    <Animated.View key={i} entering={FadeIn.duration(250)} style={{ flexDirection: 'row', alignItems: 'center', gap: 6 }}>
+                      <Icon name="check" size={13} color={C.good} />
+                      <Text style={{ fontSize: F.tiny, color: C.sub }}>{st}</Text>
+                    </Animated.View>
+                  ))}
+                </View>
+              ) : null}
+              {m.reply ? <Text style={{ fontSize: F.tiny, color: C.faint }}>{t('steps')(m.reply.steps.thought, m.reply.steps.liveChecks)}</Text> : null}
+              {m.live && !m.text ? (
+                <Typing label={m.status || t('typing')} />
+              ) : (
+                <View style={{ alignSelf: 'flex-start', maxWidth: '92%', backgroundColor: C.card, borderWidth: 1, borderColor: C.line, borderRadius: 18, borderBottomLeftRadius: 6, padding: 12, gap: 6 }}>
+                  <RichText text={m.text} />
+                  {m.live ? <Animated.Text entering={FadeIn} style={{ fontSize: F.tiny, color: C.faint }}>{m.status?.startsWith('✍️') ? '✍️ typing…' : `${m.status ?? ''}`}</Animated.Text> : null}
+                </View>
+              )}
+              {(m.live ? m.liveCards ?? [] : m.reply?.cards ?? []).map((c, i) => (
+                <Animated.View key={`${m.id}c${i}`} entering={FadeInDown.delay(i * 80).springify().damping(16)}>{renderCard(c, i)}</Animated.View>
+              ))}
               {m.login ? (
                 <View style={{ flexDirection: 'row', gap: 8 }}>
                   <Btn title="Sign in / Sign up" icon="user" onPress={() => router.push('/account')} style={{ flex: 1 }} />
@@ -178,23 +211,24 @@ export default function Wayla() {
               ) : null}
               {m.reply?.suggestions?.length && m.id === lastBotId && !busy ? (
                 <View style={{ flexDirection: 'row', flexWrap: 'wrap', gap: 8 }}>
-                  {m.reply.suggestions.map((o) => (
-                    <Pressable key={o} onPress={() => send(o)} accessibilityRole="button" accessibilityLabel={o}
-                      style={({ pressed }) => ({ minHeight: 40, paddingHorizontal: 14, borderRadius: 999, borderWidth: 1, borderColor: C.brand, backgroundColor: pressed ? C.brandSoft : C.card, flexDirection: 'row', alignItems: 'center', gap: 6 })}>
-                      <Icon name="sparkle" size={14} color={C.brand} />
-                      <Text style={{ color: C.brand, fontWeight: '600', fontSize: F.small }}>{o}</Text>
-                    </Pressable>
+                  {m.reply.suggestions.map((o, i) => (
+                    <Animated.View key={o} entering={ZoomIn.delay(120 + i * 70).springify().damping(14)}>
+                      <PressableScale onPress={() => send(o)} accessibilityRole="button" accessibilityLabel={o}
+                        style={({ pressed }) => ({ minHeight: 40, paddingHorizontal: 14, borderRadius: 999, borderWidth: 1, borderColor: C.brand, backgroundColor: pressed ? C.brandSoft : C.card, flexDirection: 'row', alignItems: 'center', gap: 6 })}>
+                        <Icon name="sparkle" size={14} color={C.brand} />
+                        <Text style={{ color: C.brand, fontWeight: '600', fontSize: F.small }}>{o}</Text>
+                      </PressableScale>
+                    </Animated.View>
                   ))}
                 </View>
               ) : null}
               {m.reply?.guestLeft === 1 && m.id === lastBotId ? (
                 <Text style={{ fontSize: F.tiny, color: C.sub }}>1 free question left as a guest. <Text onPress={() => router.push('/account')} style={{ color: C.brand, fontWeight: '600' }}>Sign in</Text> to keep chatting.</Text>
               ) : null}
-              {m.reply?.cards.map(renderCard)}
               {m.reply?.sources.length ? (
                 <View style={{ gap: 4 }}>
                   <Text style={{ fontSize: F.tiny, color: C.faint }}>{t('sources')}</Text>
-                  {m.reply.sources.map((s) => <Pressable key={s.uri} onPress={() => Linking.openURL(s.uri)}><Text numberOfLines={1} style={{ fontSize: F.small, color: C.brand }}>{s.title} ↗</Text></Pressable>)}
+                  {m.reply.sources.map((s) => <Pressable key={s.uri} onPress={() => Linking.openURL(s.uri)}><Text numberOfLines={1} style={{ fontSize: F.small, color: C.brand }}>🌐 {s.title} ↗</Text></Pressable>)}
                 </View>
               ) : null}
               {m.reply?.searchSuggestionsHtml ? <SearchSuggestions html={m.reply.searchSuggestionsHtml} /> : null}
@@ -204,9 +238,8 @@ export default function Wayla() {
                   <Pressable onPress={() => report(m)} hitSlop={10} accessibilityRole="button" accessibilityLabel={t('report')}><Icon name="flag" size={14} color={C.faint} /></Pressable>
                 </View>
               ) : null}
-            </View>
+            </Appear>
           )}
-          ListFooterComponent={busy ? <Typing label={t('typing')} /> : undefined}
           keyboardShouldPersistTaps="handled"
         />
         <View style={{ marginHorizontal: 12, marginTop: 4, marginBottom: kb ? 8 : Math.max(insets.bottom, 12) + 76, flexDirection: 'row', alignItems: 'center', gap: 6, backgroundColor: C.card, borderRadius: 24, borderWidth: 1, borderColor: C.line2, paddingLeft: 16, paddingRight: 6, minHeight: 54 }}>
@@ -215,9 +248,9 @@ export default function Wayla() {
           <Pressable onPress={toggleMic} accessibilityRole="button" accessibilityLabel={t('speak')} style={{ width: 44, height: 44, borderRadius: 22, alignItems: 'center', justifyContent: 'center', backgroundColor: rec ? C.badBg : 'transparent' }}>
             <Icon name="mic" color={rec ? C.bad : C.text} size={22} />
           </Pressable>
-          <Pressable onPress={() => send(draft)} disabled={!draft.trim() || busy} accessibilityRole="button" accessibilityLabel={t('send')} style={{ width: 44, height: 44, borderRadius: 22, alignItems: 'center', justifyContent: 'center', backgroundColor: C.brand, opacity: !draft.trim() || busy ? 0.5 : 1 }}>
+          <PressableScale onPress={() => send(draft)} disabled={!draft.trim() || busy} accessibilityRole="button" accessibilityLabel={t('send')} style={{ width: 44, height: 44, borderRadius: 22, alignItems: 'center', justifyContent: 'center', backgroundColor: C.brand, opacity: !draft.trim() || busy ? 0.5 : 1 }}>
             <Icon name="send" color="#fff" size={20} />
-          </Pressable>
+          </PressableScale>
         </View>
       </KeyboardAvoidingView>
     </SafeAreaView>

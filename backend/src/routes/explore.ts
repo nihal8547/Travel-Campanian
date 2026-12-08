@@ -53,7 +53,12 @@ export async function exploreRoutes(app: FastifyInstance) {
         searchSuggestionsHtml = res.html;
       }
     }
-    return { verified, web, webLabel: 'From the web, please check before you go', searchSuggestionsHtml };
+    // Auto-found offers (daily web search, each with its source link), shown until an admin approves or removes them
+    const found = process.env.AUTO_SHOW_DISCOVERED === '0' ? [] : await sql`select id, title, merchant_name, category, discount_text, ends_at, url, source_url
+      from offers where status = 'draft' and discovered_by = 'ai_search' and ends_at > now() ${cat ? sql`and category = ${cat}` : sql``}
+        ${like ? sql`and (title ilike ${like} or merchant_name ilike ${like})` : sql``}
+      order by ends_at limit 20`;
+    return { verified, found, web, webLabel: 'From the web, please check before you go', searchSuggestionsHtml };
   });
 
   // GET /places/:id?lang=en -> live Google details + photo URLs (with attributions) + our overlay

@@ -1,4 +1,4 @@
-:root { --bg:#FAFAF8; --card:#fff; --line:#EFEFEB; --text:#1D1B1A; --sub:#6B6660; --maroon:#7A1131; --gold:#E9C987; --good:#0F5E4C; --goodbg:#E3F1EC; --warn:#9A4A00; --warnbg:#FFF1DE; }
+:root { --bg:#F6F8FC; --card:#fff; --line:#E9EDF4; --text:#111827; --sub:#5B6474; --maroon:#1F5FD1; --gold:#E9C987; --good:#0F5E4C; --goodbg:#E3F1EC; --warn:#9A4A00; --warnbg:#FFF1DE; }
 * { box-sizing: border-box; }
 body { margin:0; background:var(--bg); color:var(--text); font: 15px/1.45 system-ui, -apple-system, "Segoe UI", sans-serif; }
 .wrap { max-width: 1100px; margin: 0 auto; padding: 24px; }
@@ -6,16 +6,16 @@ body { margin:0; background:var(--bg); color:var(--text); font: 15px/1.45 system
 .top h1 { font-size:22px; margin:0; flex:1; }
 .tabs { display:flex; gap:8px; flex-wrap:wrap; margin-bottom:16px; }
 .tab { border:1px solid var(--line); background:var(--card); color:var(--text); padding:8px 14px; border-radius:999px; cursor:pointer; }
-.tab.on { border-color:var(--maroon); color:var(--maroon); background:#F8EEF1; font-weight:600; }
+.tab.on { border-color:var(--maroon); color:var(--maroon); background:#EAF1FD; font-weight:600; }
 .card { background:var(--card); border:1px solid var(--line); border-radius:16px; padding:16px; margin-bottom:12px; box-shadow:0 4px 12px rgba(17,17,17,.045); }
 .row { display:flex; gap:10px; align-items:center; flex-wrap:wrap; }
 .grow { flex:1; min-width:200px; }
-input, select, textarea { border:1px solid #E4E4DF; border-radius:10px; padding:9px 11px; font:inherit; background:#fff; }
+input, select, textarea { border:1px solid #DCE2EC; border-radius:10px; padding:9px 11px; font:inherit; background:#fff; }
 button { border:0; border-radius:10px; padding:9px 14px; font:inherit; font-weight:600; cursor:pointer; background:var(--maroon); color:#fff; }
-button.soft { background:#F1ECE2; color:var(--text); }
-button.ghost { background:transparent; border:1px solid #E4E4DF; color:var(--text); }
+button.soft { background:#EEF1F6; color:var(--text); }
+button.ghost { background:transparent; border:1px solid #DCE2EC; color:var(--text); }
 button:disabled { opacity:.6; cursor:default; }
-.badge { font-size:12px; padding:2px 8px; border-radius:999px; background:#F1ECE2; }
+.badge { font-size:12px; padding:2px 8px; border-radius:999px; background:#EEF1F6; }
 .badge.ok { background:var(--goodbg); color:var(--good); }
 .badge.warn { background:var(--warnbg); color:var(--warn); }
 .sub { color:var(--sub); font-size:13px; }

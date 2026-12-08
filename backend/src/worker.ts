@@ -26,7 +26,7 @@ function job(name: string, pattern: string, fn: () => Promise<unknown>) {
 job('trip-watchdog', '*/2 * * * *', tripWatchdog);
 job('weekend-drop', '0 14 * * 4', weekendDrop);          // Thursday 17:00 Doha
 job('fare-alerts', '0 5 * * *', fareAlerts);              // 08:00 Doha
-job('discover', '0 3 * * *', discover);                   // 06:00 Doha
+job('discover', '0 3,15 * * *', discover);                // 06:00 + 18:00 Doha (about 14 web searches a day)
 job('places-refresh', '0 2 * * 0', () => placesSync('refresh')); // weekly, keeps lat/lng under Google's 30-day limit
 job('retention', '30 1 * * *', retention);
 console.log(JSON.stringify({ worker: 'started', jobs: 6 }));
