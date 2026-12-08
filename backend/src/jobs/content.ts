@@ -67,6 +67,8 @@ export async function discover() {
   const ev = await ask<{ title: string; category: string; venue: string; start_local: string; end_local?: string; free?: boolean; price_min_qar?: number; ticket_url?: string; source_name: string; source_url: string }>(
     `Today is ${today}. List public events in Qatar in the next 14 days (fireworks, concerts, festivals, family events, exhibitions, sports). Prefer official sources: visitqatar.com, qatarcalendar, qm.org.qa, platinumlist, qtickets. Return ONLY a JSON array (max 15) of {"title","category" (one of ${EVENT_CATS.join('|')}),"venue","start_local" ("YYYY-MM-DD HH:mm" Doha time),"end_local","free","price_min_qar","ticket_url","source_name","source_url"}. Only include events with a real source URL and a confirmed date.`,
   );
+  // Without live web search (e.g. Groq, or Gemini without Search quota) the model could invent events and links: skip.
+  if (!ev.grounded) return { draftEvents: 0, draftOffers: 0, searchGrounding: false, note: 'Auto-discover needs Gemini with Google Search. Add events and offers by hand in the meantime.' };
   let events = 0;
   for (const e of Array.isArray(ev.items) ? ev.items : []) {
     if (!e?.title || !e.source_url?.startsWith('https://') || !LOCAL_DT.test(e.start_local ?? '')) continue;
@@ -87,7 +89,7 @@ export async function discover() {
     `Today is ${today}. List current public deals and offers in Qatar valid this week or later (restaurants, brunches, malls, attractions, family). Return ONLY a JSON array (max 15) of {"title","merchant","category" (one of ${OFFER_CATS.join('|')}),"discount_text","ends" ("YYYY-MM-DD"),"url"}. Only include offers with a real URL and an end date.`,
   );
   let offers = 0;
-  for (const o of Array.isArray(of.items) ? of.items : []) {
+  for (const o of of.grounded && Array.isArray(of.items) ? of.items : []) {
     if (!o?.title || !o.url?.startsWith('https://') || !/^\d{4}-\d{2}-\d{2}$/.test(o.ends ?? '') || o.ends < today) continue;
     const [dup] = await sql`select 1 from offers where title ilike ${o.title} and merchant_name ilike ${o.merchant ?? ''}`;
     if (dup) continue;

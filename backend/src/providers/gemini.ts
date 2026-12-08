@@ -21,7 +21,7 @@ interface GenResponse {
 }
 
 const BASE = 'https://generativelanguage.googleapis.com/v1beta/models';
-const GROQ_BASE = 'https://api.groq.com/openai/v1';
+const GROQ_BASE = (process.env.GROQ_BASE_URL || 'https://api.groq.com/openai/v1').replace(/\/$/, '');
 
 type GroqMessage =
   | { role: 'system' | 'user'; content: string }

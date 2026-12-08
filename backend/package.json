@@ -14,7 +14,8 @@
     "create-admin": "node src/cli/create-admin.ts",
     "dev": "node --watch src/server.ts",
     "typecheck": "tsc --noEmit",
-    "test": "vitest run"
+    "test": "vitest run",
+    "llm-test": "node src/cli/llm-test.ts"
   },
   "dependencies": {
     "@fastify/cors": "^11.4.3",
