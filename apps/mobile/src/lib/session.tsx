@@ -7,7 +7,7 @@ import { initLocale, setLocale, type Locale } from './i18n';
 export interface Profile {
   id: string; locale: Locale; user_type: 'resident' | 'tourist'; interests: string[]; budget_level: number; has_kids: boolean; transport_pref: string;
   ai_consent_at: string | null; location_consent_at: string | null; weekend_drop: boolean; fare_alerts_push: boolean; home_area_id: number | null;
-  email: string | null; is_anonymous: boolean;
+  email: string | null; is_anonymous: boolean; home_area_name?: string | null;
 }
 interface Ctx { ready: boolean; error?: string; profile: Profile | null; update: (p: Partial<Profile>) => Promise<void>; reload: () => Promise<void>; onboarded: boolean; setOnboarded: () => Promise<void> }
 const SessionCtx = createContext<Ctx>(null as unknown as Ctx);

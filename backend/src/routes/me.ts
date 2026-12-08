@@ -6,7 +6,7 @@ import { HttpError, isUuid, rateLimit, requireUser, str } from '../http.ts';
 const PROFILE_COLS = ['display_name', 'locale', 'user_type', 'home_area_id', 'interests', 'budget_level', 'has_kids', 'diet', 'transport_pref', 'weekend_drop', 'fare_alerts_push'] as const;
 
 async function profileOf(id: string) {
-  const [p] = await sql`select p.*, u.email, u.is_anonymous from profiles p join users u on u.id = p.id where p.id = ${id}`;
+  const [p] = await sql`select p.*, u.email, u.is_anonymous, a.name_en as home_area_name from profiles p join users u on u.id = p.id left join areas a on a.id = p.home_area_id where p.id = ${id}`;
   if (!p) throw new HttpError(404, 'no_profile');
   return p;
 }
