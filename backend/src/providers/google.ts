@@ -5,7 +5,23 @@ import { env } from '../env.ts';
 import type { LatLng } from '../planner/types.ts';
 
 const key = () => env('GOOGLE_MAPS_API_KEY');
+const isDummy = () => !process.env.GOOGLE_MAPS_API_KEY || process.env.GOOGLE_MAPS_API_KEY === 'dummy';
 const QATAR_BIAS = { circle: { center: { latitude: 25.2854, longitude: 51.531 }, radius: 50000 } };
+
+const DUMMY_PLACES: GPlace[] = [
+  { id: 'dummy_souq_waqif', displayName: { text: 'Souq Waqif' }, formattedAddress: 'Souq Waqif, Doha, Qatar', location: { latitude: 25.2867, longitude: 51.5333 }, rating: 4.7, userRatingCount: 42000, primaryType: 'market', types: ['market', 'tourist_attraction'], editorialSummary: { text: 'Traditional Qatari market with spices, textiles, cafes, and falcon shops.' }, goodForChildren: true },
+  { id: 'dummy_mia', displayName: { text: 'Museum of Islamic Art' }, formattedAddress: 'Corniche Promenade, Doha, Qatar', location: { latitude: 25.2954, longitude: 51.5393 }, rating: 4.8, userRatingCount: 28000, primaryType: 'museum', types: ['museum', 'tourist_attraction'], editorialSummary: { text: 'Iconic I. M. Pei-designed museum showcasing 1,400 years of Islamic art.' }, goodForChildren: true, accessibilityOptions: { wheelchairAccessibleEntrance: true } },
+  { id: 'dummy_katara', displayName: { text: 'Katara Cultural Village' }, formattedAddress: 'Katara, Doha, Qatar', location: { latitude: 25.3601, longitude: 51.5262 }, rating: 4.7, userRatingCount: 31000, primaryType: 'tourist_attraction', types: ['tourist_attraction', 'beach', 'art_gallery'], editorialSummary: { text: 'Waterfront cultural hub with amphitheatre, galleries, beach, and dining.' }, goodForChildren: true },
+  { id: 'dummy_pearl', displayName: { text: 'The Pearl-Qatar' }, formattedAddress: 'The Pearl Island, Doha, Qatar', location: { latitude: 25.3694, longitude: 51.5517 }, rating: 4.7, userRatingCount: 25000, primaryType: 'tourist_attraction', types: ['tourist_attraction', 'restaurant', 'shopping_mall'], editorialSummary: { text: 'Man-made island with marinas, Qanat Quartier canals, and waterfront cafes.' }, goodForChildren: true },
+  { id: 'dummy_nmoq', displayName: { text: 'National Museum of Qatar' }, formattedAddress: 'Museum Park St, Doha, Qatar', location: { latitude: 25.2877, longitude: 51.5477 }, rating: 4.8, userRatingCount: 19500, primaryType: 'museum', types: ['museum', 'tourist_attraction'], editorialSummary: { text: 'Desert-rose inspired museum telling the story of Qatar.' }, goodForChildren: true, accessibilityOptions: { wheelchairAccessibleEntrance: true } },
+  { id: 'dummy_msheireb', displayName: { text: 'Msheireb Downtown Doha' }, formattedAddress: 'Msheireb, Doha, Qatar', location: { latitude: 25.2859, longitude: 51.5267 }, rating: 4.7, userRatingCount: 14000, primaryType: 'tourist_attraction', types: ['tourist_attraction', 'cafe', 'museum'], editorialSummary: { text: 'Sustainable walkable downtown with heritage museums, tram, and specialty coffee.' }, goodForChildren: true },
+  { id: 'dummy_aspire', displayName: { text: 'Aspire Park' }, formattedAddress: 'Al Waab, Doha, Qatar', location: { latitude: 25.2636, longitude: 51.4426 }, rating: 4.7, userRatingCount: 22000, primaryType: 'park', types: ['park', 'tourist_attraction'], editorialSummary: { text: 'Expansive green park with lake, walking tracks, and views of Torch Doha.' }, goodForChildren: true },
+  { id: 'dummy_villaggio', displayName: { text: 'Villaggio Mall' }, formattedAddress: 'Al Waab St, Doha, Qatar', location: { latitude: 25.2606, longitude: 51.4437 }, rating: 4.6, userRatingCount: 48000, primaryType: 'shopping_mall', types: ['shopping_mall', 'amusement_center'], editorialSummary: { text: 'Venetian-themed mall with indoor canal, gondola rides, and Gondolania.' }, goodForChildren: true },
+  { id: 'dummy_corniche', displayName: { text: 'Doha Corniche' }, formattedAddress: 'Corniche St, Doha, Qatar', location: { latitude: 25.3025, longitude: 51.5315 }, rating: 4.7, userRatingCount: 35000, primaryType: 'park', types: ['park', 'tourist_attraction'], editorialSummary: { text: 'Scenic waterfront promenade overlooking Doha Bay and West Bay skyline.' }, goodForChildren: true },
+  { id: 'dummy_lusail', displayName: { text: 'Lusail Marina Promenade' }, formattedAddress: 'Lusail, Qatar', location: { latitude: 25.4184, longitude: 51.5293 }, rating: 4.7, userRatingCount: 12000, primaryType: 'park', types: ['park', 'tourist_attraction', 'cafe'], editorialSummary: { text: 'Modern waterfront walkway with food trucks, fountains, and marina views.' }, goodForChildren: true },
+  { id: 'dummy_karaki', displayName: { text: 'Karak & Chai House' }, formattedAddress: 'Souq Waqif, Doha, Qatar', location: { latitude: 25.2869, longitude: 51.5328 }, rating: 4.6, userRatingCount: 3200, primaryType: 'cafe', types: ['cafe', 'restaurant'], editorialSummary: { text: 'Popular spot for cardamom karak tea and traditional Qatari snacks.' }, priceRange: { startPrice: { units: '15', currencyCode: 'QAR' }, endPrice: { units: '40' } } },
+  { id: 'dummy_damasca', displayName: { text: 'Damasca One' }, formattedAddress: 'Souq Waqif, Doha, Qatar', location: { latitude: 25.2864, longitude: 51.5338 }, rating: 4.5, userRatingCount: 6100, primaryType: 'restaurant', types: ['restaurant', 'food'], editorialSummary: { text: 'Lively Levantine dining with terrace seating in the heart of Souq Waqif.' }, priceRange: { startPrice: { units: '80', currencyCode: 'QAR' }, endPrice: { units: '160' } } },
+];
 
 async function g<T>(url: string, init: RequestInit & { fieldMask?: string } = {}): Promise<T> {
   const headers: Record<string, string> = { 'Content-Type': 'application/json', 'X-Goog-Api-Key': key() };
@@ -41,6 +57,16 @@ const LIST_FIELDS = 'places.id,places.displayName,places.location,places.rating,
 const DETAIL_FIELDS = 'id,displayName,formattedAddress,location,rating,userRatingCount,priceRange,primaryType,types,googleMapsUri,currentOpeningHours,regularOpeningHours,photos,editorialSummary,goodForChildren,accessibilityOptions';
 
 export async function textSearch(query: string, opts: { near?: LatLng; radiusM?: number; openNow?: boolean; minRating?: number; lang?: string; max?: number } = {}): Promise<GPlace[]> {
+  if (isDummy()) {
+    const q = query.toLowerCase();
+    const matched = DUMMY_PLACES.filter((p) =>
+      (p.displayName?.text ?? '').toLowerCase().includes(q) ||
+      (p.primaryType ?? '').toLowerCase().includes(q) ||
+      (p.types ?? []).some((t) => q.includes(t.replace('_', ' '))) ||
+      (p.editorialSummary?.text ?? '').toLowerCase().includes(q)
+    );
+    return (matched.length ? matched : DUMMY_PLACES).slice(0, opts.max ?? 8);
+  }
   const body: Record<string, unknown> = {
     textQuery: query.includes('Qatar') || query.includes('Doha') ? query : `${query} in Qatar`,
     languageCode: opts.lang ?? 'en',
@@ -55,6 +81,7 @@ export async function textSearch(query: string, opts: { near?: LatLng; radiusM?:
 }
 
 export async function placeDetails(id: string, lang = 'en'): Promise<GPlace | null> {
+  if (isDummy()) return DUMMY_PLACES.find((p) => p.id === id) ?? DUMMY_PLACES[0];
   try {
     return await g<GPlace>(`https://places.googleapis.com/v1/places/${encodeURIComponent(id)}?languageCode=${lang}&regionCode=QA`, { fieldMask: DETAIL_FIELDS });
   } catch (e) {
@@ -65,12 +92,17 @@ export async function placeDetails(id: string, lang = 'en'): Promise<GPlace | nu
 
 /** Cheap refresh of location only (Essentials IDs-only + location) */
 export async function placeLocation(id: string): Promise<LatLng | null> {
+  if (isDummy()) {
+    const p = DUMMY_PLACES.find((x) => x.id === id);
+    return p?.location ? { lat: p.location.latitude, lng: p.location.longitude } : { lat: 25.2854, lng: 51.531 };
+  }
   const p = await g<GPlace>(`https://places.googleapis.com/v1/places/${encodeURIComponent(id)}`, { fieldMask: 'id,location' }).catch(() => null);
   return p?.location ? { lat: p.location.latitude, lng: p.location.longitude } : null;
 }
 
 /** Short-lived photo URL (no API key exposed to the app). Attribution must be shown. */
 export async function photoUri(photoName: string, maxWidthPx = 800): Promise<string | null> {
+  if (isDummy()) return null;
   const r = await g<{ photoUri?: string }>(`https://places.googleapis.com/v1/${photoName}/media?maxWidthPx=${maxWidthPx}&skipHttpRedirect=true`).catch(() => null);
   return r?.photoUri ?? null;
 }
@@ -80,6 +112,16 @@ export { openForWindow } from '../planner/hours.ts';
 export interface Route { minutes: number; staticMinutes: number; distanceKm: number; polyline?: string; trafficLevel: 'clear' | 'moderate' | 'heavy' | 'unknown' }
 
 export async function computeRoute(from: LatLng, to: LatLng, departAt: string, mode: 'DRIVE' | 'TRANSIT' | 'WALK' = 'DRIVE'): Promise<Route> {
+  if (isDummy()) {
+    const R = 6371;
+    const dLat = ((to.lat - from.lat) * Math.PI) / 180;
+    const dLon = ((to.lng - from.lng) * Math.PI) / 180;
+    const a = Math.sin(dLat / 2) ** 2 + Math.cos((from.lat * Math.PI) / 180) * Math.cos((to.lat * Math.PI) / 180) * Math.sin(dLon / 2) ** 2;
+    const distanceKm = Math.round(R * 2 * Math.atan2(Math.sqrt(a), Math.sqrt(1 - a)) * 10) / 10;
+    const speedKmh = mode === 'WALK' ? 5 : mode === 'TRANSIT' ? 25 : 40;
+    const minutes = Math.max(3, Math.round((distanceKm / speedKmh) * 60));
+    return { minutes, staticMinutes: minutes, distanceKm, trafficLevel: mode === 'DRIVE' ? 'clear' : 'unknown' };
+  }
   const body: Record<string, unknown> = {
     origin: { location: { latLng: { latitude: from.lat, longitude: from.lng } } },
     destination: { location: { latLng: { latitude: to.lat, longitude: to.lng } } },
@@ -107,6 +149,17 @@ export interface HourWeather { time: string; tempC: number; feelsLikeC: number; 
 
 /** Google Weather API hourly forecast (up to 240 h) */
 export async function hourlyWeather(at: LatLng, hours = 48): Promise<HourWeather[]> {
+  if (isDummy()) {
+    const now = Date.now();
+    return Array.from({ length: Math.min(hours, 48) }, (_, i) => ({
+      time: new Date(now + i * 3600_000).toISOString(),
+      tempC: 28,
+      feelsLikeC: 29,
+      windKph: 14,
+      rainProb: 0,
+      condition: 'Clear',
+    }));
+  }
   const u = `https://weather.googleapis.com/v1/forecast/hours:lookup?location.latitude=${at.lat}&location.longitude=${at.lng}&hours=${hours}&pageSize=${hours}`;
   const r = await g<{ forecastHours?: { interval: { startTime: string }; temperature?: { degrees: number }; feelsLikeTemperature?: { degrees: number }; wind?: { speed?: { value: number } }; precipitation?: { probability?: { percent: number } }; weatherCondition?: { description?: { text: string } } }[] }>(u);
   return (r.forecastHours ?? []).map((h) => ({

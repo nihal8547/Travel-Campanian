@@ -5,7 +5,7 @@ body { margin:0; background:var(--bg); color:var(--text); font: 15px/1.45 system
 .top { display:flex; align-items:center; gap:12px; margin-bottom:18px; }
 .top h1 { font-size:22px; margin:0; flex:1; }
 .tabs { display:flex; gap:8px; flex-wrap:wrap; margin-bottom:16px; }
-.tab { border:1px solid var(--line); background:var(--card); padding:8px 14px; border-radius:999px; cursor:pointer; }
+.tab { border:1px solid var(--line); background:var(--card); color:var(--text); padding:8px 14px; border-radius:999px; cursor:pointer; }
 .tab.on { border-color:var(--maroon); color:var(--maroon); background:#F8EEF1; font-weight:600; }
 .card { background:var(--card); border:1px solid var(--line); border-radius:16px; padding:16px; margin-bottom:12px; box-shadow:0 4px 12px rgba(17,17,17,.045); }
 .row { display:flex; gap:10px; align-items:center; flex-wrap:wrap; }
