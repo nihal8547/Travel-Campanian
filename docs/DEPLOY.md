@@ -29,6 +29,8 @@ Manglish: Ee steps order-il cheythaal mathi. Ellam ningalude VPS-il aanu: databa
 |---|---|---|
 | `GEMINI_API_KEY` | Google AI Studio | Wayla's brain. Free tier works; Google Search grounding needs billing. If your key has no Search quota set `GEMINI_SEARCH=off`. |
 | `GOOGLE_MAPS_API_KEY` | Google Cloud: enable Places API (New), Routes API, Weather API | Restrict the key to those 3 APIs and to your VPS IP. Set a budget alert. |
+| `GROQ_API_KEY` | console.groq.com/keys | Wayla chat + voice (replaces Gemini when set). Test: `docker compose exec api npm run llm-test`. |
+| `TAVILY_API_KEY` | app.tavily.com (free 1,000 searches/month, no card) | Auto-discover of events/offers and "offers from the web". Results only keep links that really came from the search; all land as drafts for admin approval. |
 | `TRAVELPAYOUTS_TOKEN` + `TRAVELPAYOUTS_MARKER` | Travelpayouts (free), Aviasales program | Flights home and fare alerts. |
 
 ## 3. Start everything

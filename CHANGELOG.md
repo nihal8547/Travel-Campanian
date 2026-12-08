@@ -8,7 +8,7 @@ Backend moved to your own VPS. No Supabase, no Firebase.
 - Notifications: Expo push plus a new in-app Notifications inbox (works even when push is off).
 - New screens: Account (add email, sign in, change password, sign out) and Notifications.
 - Admin panel signs in to the new API; admins are created with `npm run create-admin`.
-- AI provider: Groq (GROQ_API_KEY, openai/gpt-oss-120b + Whisper for voice) or Gemini. `npm run llm-test` checks it from the server. Auto-discover only runs with live web search (Gemini + Google Search), so it never invents events.
+- AI provider: Groq (GROQ_API_KEY, openai/gpt-oss-120b + Whisper for voice) or Gemini. `npm run llm-test` checks it from the server. Auto-discover uses live web search (Tavily, free tier, works with Groq; or Gemini + Google Search) and keeps only links that came from the search, so it never invents events.
 
 ## 1.0.0 (versionCode 1) · 2026-12-08
 First build.

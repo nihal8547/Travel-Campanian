@@ -3,7 +3,7 @@ import type { FastifyInstance } from 'fastify';
 import { sql } from '../db.ts';
 import { cached, HttpError, rateLimit, requireUser, str } from '../http.ts';
 import { cheapestFares, toIata } from '../providers/flights.ts';
-import { generate, textOf } from '../providers/gemini.ts';
+import { webFind } from '../providers/websearch.ts';
 import { categoryOf, costPp, photoUri, placeDetails } from '../providers/google.ts';
 
 export async function exploreRoutes(app: FastifyInstance) {
@@ -43,16 +43,11 @@ export async function exploreRoutes(app: FastifyInstance) {
       if (p?.ai_consent_at) {
         await rateLimit(user.id, 'offers_web', 3600, 10);
         const res = await cached(`offers-web:${cat ?? ''}:${qtext.toLowerCase()}:${new Date().toISOString().slice(0, 10)}`, 6 * 3600, async () => {
-          const r = await generate({
-            googleSearch: true, temperature: 0.2,
-            contents: [{ role: 'user', parts: [{ text: `Find current public deals and offers in Qatar ${qtext ? `for "${qtext}"` : ''} ${cat ? `in category ${cat}` : ''} valid this week. Return ONLY a JSON array (max 6) of {"title","merchant","detail","url"} using real URLs from your search results. If unsure an offer is still valid, leave it out.` }] }],
-          });
-          const raw = textOf(r.content).replace(/^```json|```$/g, '').trim();
-          let items: { title: string; merchant: string; detail: string; url: string }[] = [];
-          try { items = JSON.parse(raw); } catch { items = []; }
-          // Only trust web offers when Search grounding actually ran (needs a key with Search quota)
-          if (!r.grounding.sources.length) items = [];
-          return { items: items.filter((i) => i.url && /^https:\/\//.test(i.url)).slice(0, 6), html: r.grounding.searchSuggestionsHtml ?? null };
+          const r = await webFind<{ title: string; merchant: string; detail: string; url: string }>(
+            `Find current public deals and offers in Qatar ${qtext ? `for "${qtext}"` : ''} ${cat ? `in category ${cat}` : ''} valid this week. Return ONLY a JSON array (max 6) of {"title","merchant","detail","url"}. If unsure an offer is still valid, leave it out.`,
+            [`Qatar ${qtext || cat || ''} offers deals this week`.replace(/\s+/g, ' ')], 'url', { timeRange: 'month' },
+          );
+          return { items: r.items.slice(0, 6), html: r.searchSuggestionsHtml ?? null };
         }).catch(() => ({ items: [], html: null }));
         web = res.items;
         searchSuggestionsHtml = res.html;

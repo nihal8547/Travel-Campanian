@@ -25,5 +25,11 @@ try {
   else { ok = false; console.error(`2. Tool call MISSING. Model said: ${textOf(r.content).slice(0, 200)}`); }
 } catch (e) { ok = false; console.error(`2. Tool call FAILED: ${String(e).slice(0, 300)}`); }
 
+if (process.env.TAVILY_API_KEY) {
+  const { tavilySearch } = await import('../providers/websearch.ts');
+  try { const r = await tavilySearch('events in Doha this week', { max: 3 }); console.log(`3. Web search (Tavily) OK: ${r.length} results, e.g. ${r[0]?.url ?? '-'}`); }
+  catch (e) { ok = false; console.error(`3. Web search (Tavily) FAILED: ${String(e).slice(0, 200)}`); }
+} else console.log('3. Web search: no TAVILY_API_KEY, Auto-discover is off');
+
 console.log(ok ? '✅ AI provider is working' : '❌ AI provider has a problem (see above)');
 process.exit(ok ? 0 : 1);

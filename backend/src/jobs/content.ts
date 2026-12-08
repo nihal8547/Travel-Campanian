@@ -4,7 +4,8 @@ import { join } from 'node:path';
 import { sql } from '../db.ts';
 import { CONFIG } from '../env.ts';
 import { HttpError } from '../http.ts';
-import { generate, generateImage, textOf } from '../providers/gemini.ts';
+import { generateImage } from '../providers/gemini.ts';
+import { hasWebSearch, webFind } from '../providers/websearch.ts';
 import { categoryOf, INDOOR, placeLocation, textSearch, type GPlace } from '../providers/google.ts';
 import { inQatar } from '../planner/geo.ts';
 
@@ -55,22 +56,17 @@ const EVENT_CATS = ['fireworks', 'concert', 'festival', 'sport', 'family', 'exhi
 const OFFER_CATS = ['food', 'brunch', 'shopping', 'attraction', 'family', 'travel', 'other'];
 const LOCAL_DT = /^\d{4}-\d{2}-\d{2} \d{2}:\d{2}$/;
 
-async function ask<T>(prompt: string): Promise<{ items: T[]; grounded: boolean }> {
-  const r = await generate({ googleSearch: true, temperature: 0.1, contents: [{ role: 'user', parts: [{ text: prompt }] }] });
-  const raw = textOf(r.content).replace(/^```(json)?/m, '').replace(/```\s*$/m, '').trim();
-  try { return { items: JSON.parse(raw) as T[], grounded: r.grounding.sources.length > 0 }; } catch { return { items: [], grounded: false }; }
-}
-
 /** Daily: find upcoming Qatar events and public offers. Everything lands as DRAFT with its source URL; an admin approves. */
 export async function discover() {
   const today = new Date(Date.now() + 3 * 3600e3).toISOString().slice(0, 10);
-  const ev = await ask<{ title: string; category: string; venue: string; start_local: string; end_local?: string; free?: boolean; price_min_qar?: number; ticket_url?: string; source_name: string; source_url: string }>(
+  if (!hasWebSearch()) return { draftEvents: 0, draftOffers: 0, searchGrounding: false, note: 'Auto-discover needs a web search key: add TAVILY_API_KEY (free) to .env.' };
+  const ev = await webFind<{ title: string; category: string; venue: string; start_local: string; end_local?: string; free?: boolean; price_min_qar?: number; ticket_url?: string; source_name: string; source_url: string }>(
     `Today is ${today}. List public events in Qatar in the next 14 days (fireworks, concerts, festivals, family events, exhibitions, sports). Prefer official sources: visitqatar.com, qatarcalendar, qm.org.qa, platinumlist, qtickets. Return ONLY a JSON array (max 15) of {"title","category" (one of ${EVENT_CATS.join('|')}),"venue","start_local" ("YYYY-MM-DD HH:mm" Doha time),"end_local","free","price_min_qar","ticket_url","source_name","source_url"}. Only include events with a real source URL and a confirmed date.`,
+    [`events in Doha Qatar this week ${today.slice(0, 7)}`, `Qatar concerts festivals family events next 2 weeks`, `Visit Qatar events calendar ${today.slice(0, 7)}`, `Doha fireworks show ${today.slice(0, 7)}`],
+    'source_url', { timeRange: 'month' },
   );
-  // Without live web search (e.g. Groq, or Gemini without Search quota) the model could invent events and links: skip.
-  if (!ev.grounded) return { draftEvents: 0, draftOffers: 0, searchGrounding: false, note: 'Auto-discover needs Gemini with Google Search. Add events and offers by hand in the meantime.' };
   let events = 0;
-  for (const e of Array.isArray(ev.items) ? ev.items : []) {
+  for (const e of ev.items) {
     if (!e?.title || !e.source_url?.startsWith('https://') || !LOCAL_DT.test(e.start_local ?? '')) continue;
     const startsAt = new Date(`${e.start_local.replace(' ', 'T')}:00+03:00`).toISOString();
     const [dup] = await sql`select 1 from events where title_en ilike ${e.title} and starts_at between ${startsAt}::timestamptz - interval '1 day' and ${startsAt}::timestamptz + interval '1 day'`;
@@ -85,11 +81,13 @@ export async function discover() {
         ${e.source_name?.slice(0, 80) ?? 'Web'}, ${e.source_url}, 'ai_search', 'draft')`.then(() => events++, () => {});
   }
 
-  const of = await ask<{ title: string; merchant: string; category: string; discount_text: string; ends: string; url: string }>(
+  const of = await webFind<{ title: string; merchant: string; category: string; discount_text: string; ends: string; url: string }>(
     `Today is ${today}. List current public deals and offers in Qatar valid this week or later (restaurants, brunches, malls, attractions, family). Return ONLY a JSON array (max 15) of {"title","merchant","category" (one of ${OFFER_CATS.join('|')}),"discount_text","ends" ("YYYY-MM-DD"),"url"}. Only include offers with a real URL and an end date.`,
+    [`Doha restaurant offers deals this week`, `Qatar brunch deals ${today.slice(0, 7)}`, `Qatar mall promotions family offers ${today.slice(0, 7)}`],
+    'url', { timeRange: 'month' },
   );
   let offers = 0;
-  for (const o of of.grounded && Array.isArray(of.items) ? of.items : []) {
+  for (const o of of.items) {
     if (!o?.title || !o.url?.startsWith('https://') || !/^\d{4}-\d{2}-\d{2}$/.test(o.ends ?? '') || o.ends < today) continue;
     const [dup] = await sql`select 1 from offers where title ilike ${o.title} and merchant_name ilike ${o.merchant ?? ''}`;
     if (dup) continue;
@@ -97,7 +95,7 @@ export async function discover() {
       values (${o.title.slice(0, 200)}, ${(o.merchant ?? 'Unknown').slice(0, 120)}, ${OFFER_CATS.includes(o.category) ? o.category : 'other'},
         ${o.discount_text?.slice(0, 120) ?? null}, ${new Date(`${o.ends}T23:59:00+03:00`).toISOString()}, ${o.url}, ${o.url}, 'web', 'ai_search', 'draft')`.then(() => offers++, () => {});
   }
-  return { draftEvents: events, draftOffers: offers, searchGrounding: ev.grounded || of.grounded };
+  return { draftEvents: events, draftOffers: offers, searchGrounding: ev.grounded || of.grounded, via: ev.via };
 }
 
 const STYLE = 'Clean minimal flat illustration, soft off-white background, deep maroon (#7A1131) and warm gold (#E9C987) accents, subtle Qatari geometric star pattern, no text, no logos, no real people faces, square.';
