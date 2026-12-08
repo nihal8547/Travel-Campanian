@@ -104,13 +104,33 @@ const STYLE = 'Clean minimal flat illustration, soft off-white background, deep 
 export async function generateMedia(targetType: string, targetId: string, prompt?: string) {
   if (!['category', 'event', 'offer', 'area', 'place'].includes(targetType) || !/^[\w-]{1,80}$/.test(targetId)) throw new HttpError(400, 'bad_target');
   const subject = (prompt ?? `${targetType} ${targetId} in Qatar`).slice(0, 400);
-  const img = await generateImage(`${subject}. ${STYLE}`);
-  if (!img) throw new HttpError(502, 'no_image');
+  if (!process.env.GEMINI_API_KEY) throw new HttpError(503, 'image_ai_off', 'AI images need GEMINI_API_KEY with billing on (Groq cannot make images). You can upload your own image instead.');
+  let img: { data: string; mimeType: string } | null;
+  try { img = await generateImage(`${subject}. ${STYLE}`); } catch (e) {
+    const m = String(e);
+    if (m.includes(' 429')) throw new HttpError(402, 'image_quota', 'Your Gemini key has no free quota for images. Turn on billing in Google AI Studio, or upload your own image instead.');
+    if (m.includes(' 400') || m.includes(' 404')) throw new HttpError(502, 'image_model', `Gemini image model not available (${process.env.GEMINI_IMAGE_MODEL ?? 'gemini-3.1-flash-image'}). Check GEMINI_IMAGE_MODEL.`);
+    throw new HttpError(502, 'image_failed', 'Image service failed, try again later.');
+  }
+  if (!img) throw new HttpError(502, 'no_image', 'The AI did not return an image. Try a different prompt.');
+  return saveMedia(targetType, targetId, img.data, img.mimeType, subject, true);
+}
+
+/** Admin uploads a photo or illustration they own the rights to. */
+export async function uploadMedia(targetType: string, targetId: string, base64: string, mimeType: string) {
+  if (!['category', 'event', 'offer', 'area', 'place'].includes(targetType) || !/^[\w-]{1,80}$/.test(targetId)) throw new HttpError(400, 'bad_target');
+  if (!/^image\/(png|jpeg|webp)$/.test(mimeType)) throw new HttpError(400, 'bad_type', 'Use a PNG, JPG or WEBP image');
+  if (!base64 || base64.length > 7_000_000) throw new HttpError(400, 'too_large', 'Image must be under 5 MB');
+  return saveMedia(targetType, targetId, base64, mimeType, null, false);
+}
+
+async function saveMedia(targetType: string, targetId: string, base64: string, mimeType: string, subject: string | null, ai: boolean) {
+  const img = { data: base64, mimeType };
   const ext = img.mimeType.includes('jpeg') ? 'jpg' : img.mimeType.includes('webp') ? 'webp' : 'png';
   const rel = `${targetType}/${targetId}-${Date.now()}.${ext}`;
   await mkdir(join(CONFIG.mediaDir(), targetType), { recursive: true });
   await writeFile(join(CONFIG.mediaDir(), rel), Buffer.from(img.data, 'base64'));
-  await sql`insert into media (target_type, target_id, storage_path, is_ai_generated, prompt) values (${targetType}, ${targetId}, ${rel}, true, ${subject})
-    on conflict (target_type, target_id) do update set storage_path = excluded.storage_path, prompt = excluded.prompt, created_at = now()`;
+  await sql`insert into media (target_type, target_id, storage_path, is_ai_generated, prompt) values (${targetType}, ${targetId}, ${rel}, ${ai}, ${subject})
+    on conflict (target_type, target_id) do update set storage_path = excluded.storage_path, is_ai_generated = excluded.is_ai_generated, prompt = excluded.prompt, created_at = now()`;
   return { url: `${CONFIG.publicUrl()}/media/${rel}`, path: rel };
 }

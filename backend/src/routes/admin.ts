@@ -2,7 +2,7 @@
 import type { FastifyInstance } from 'fastify';
 import { sql } from '../db.ts';
 import { HttpError, isUuid, num, requireAdmin, str } from '../http.ts';
-import { discover, generateMedia, placesSync } from '../jobs/content.ts';
+import { discover, generateMedia, placesSync, uploadMedia } from '../jobs/content.ts';
 import { fareAlerts, weekendDrop } from '../jobs/notify.ts';
 
 const pick = (b: Record<string, unknown>, keys: readonly string[]) => Object.fromEntries(Object.entries(b).filter(([k]) => keys.includes(k)));
@@ -112,6 +112,10 @@ export async function adminRoutes(app: FastifyInstance) {
   app.post('/admin/media', async (req) => {
     const b = (req.body ?? {}) as { targetType?: string; targetId?: string; prompt?: string };
     return generateMedia(str(b.targetType), str(b.targetId), b.prompt ? str(b.prompt) : undefined);
+  });
+  app.post('/admin/media/upload', { bodyLimit: 8 * 1024 * 1024 }, async (req) => {
+    const b = (req.body ?? {}) as { targetType?: string; targetId?: string; base64?: string; mimeType?: string };
+    return uploadMedia(str(b.targetType), str(b.targetId), str(b.base64), str(b.mimeType));
   });
   app.post('/admin/discover', async () => discover());
   app.post('/admin/run/:job', async (req) => {

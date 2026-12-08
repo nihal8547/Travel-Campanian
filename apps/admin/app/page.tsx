@@ -187,7 +187,7 @@ function Media({ say }: { say: (t: string, e?: boolean) => void }) {
   const gen = async () => { setBusy(true); try { const r = await api<{ url: string }>('/admin/media', 'POST', { targetType: type, targetId: id, prompt }); setUrl(r.url); say('Illustration saved. It shows with an "AI illustration" label in the app.'); } catch (e) { say(String(e), true); } finally { setBusy(false); } };
   return (
     <div className="card">
-      <b>AI illustrations (Gemini image)</b>
+      <b>Images for categories, events and offers</b>
       <div className="sub">For categories, events or offers without a real photo. Real places use live Google photos. Each image is a paid API call, so generate once and reuse.</div>
       <div className="row" style={{ marginTop: 10 }}>
         <select value={type} onChange={(e) => setType(e.target.value)}>{['category', 'event', 'offer', 'area'].map((c) => <option key={c}>{c}</option>)}</select>
@@ -195,7 +195,19 @@ function Media({ say }: { say: (t: string, e?: boolean) => void }) {
         <input className="grow" value={prompt} onChange={(e) => setPrompt(e.target.value)} />
         <button disabled={busy} onClick={gen}>{busy ? 'Generating…' : 'Generate'}</button>
       </div>
-      {url ? <img src={url} alt="Generated illustration" style={{ marginTop: 12, width: 240, borderRadius: 16 }} /> : null}
+      <div className="row" style={{ marginTop: 10 }}>
+        <span className="sub">Or upload your own image (PNG/JPG/WEBP, under 5 MB, you must own the rights):</span>
+        <input type="file" accept="image/png,image/jpeg,image/webp" disabled={busy} onChange={async (e) => {
+          const f = e.target.files?.[0]; if (!f) return;
+          setBusy(true);
+          try {
+            const base64 = await new Promise<string>((ok, bad) => { const r = new FileReader(); r.onload = () => ok(String(r.result).split(',')[1] ?? ''); r.onerror = bad; r.readAsDataURL(f); });
+            const r = await api<{ url: string }>('/admin/media/upload', 'POST', { targetType: type, targetId: id, base64, mimeType: f.type });
+            setUrl(r.url); say('Image saved.');
+          } catch (err) { say(String(err), true); } finally { setBusy(false); e.target.value = ''; }
+        }} />
+      </div>
+      {url ? <img src={url} alt="Saved image" style={{ marginTop: 12, width: 240, borderRadius: 16 }} /> : null}
     </div>
   );
 }
