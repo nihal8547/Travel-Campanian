@@ -4,7 +4,7 @@ import { router } from 'expo-router';
 import { useSession } from '@/lib/session';
 import { api } from '@/lib/api';
 import { registerPush } from '@/lib/push';
-import { supabase } from '@/lib/supabase';
+import { signOut } from '@/lib/auth';
 import { APP_VERSION, DELETE_URL } from '@/lib/config';
 import { t, type Locale } from '@/lib/i18n';
 import { C, F } from '@/lib/theme';
@@ -33,11 +33,11 @@ export default function Profile() {
     if ((l === 'ar') !== (profile.locale === 'ar')) Alert.alert('Wayla', 'Close and reopen the app to switch the layout direction.');
   };
   const exportData = async () => {
-    try { const d = await api.account('export'); Alert.alert(t('exportData'), `${JSON.stringify(d).length} bytes ready. We will email a copy if you add an email, or contact support.`); } catch { Alert.alert(t('error')); }
+    try { const d = await api.exportData(); Alert.alert(t('exportData'), `${JSON.stringify(d).length} bytes ready. We will email a copy if you add an email, or contact support.`); } catch { Alert.alert(t('error')); }
   };
   const del = () => Alert.alert(t('deleteAccount'), t('deleteConfirm'), [
     { text: t('cancel'), style: 'cancel' },
-    { text: t('delete'), style: 'destructive', onPress: async () => { try { await api.account('delete'); await supabase.auth.signOut(); router.replace('/onboarding'); } catch { Alert.alert(t('error')); } } },
+    { text: t('delete'), style: 'destructive', onPress: async () => { try { await api.deleteAccount(); await signOut(); router.replace('/onboarding'); } catch { Alert.alert(t('error')); } } },
   ]);
   return (
     <Screen>
@@ -52,6 +52,12 @@ export default function Profile() {
         <View style={[s.row, { justifyContent: 'space-between' }]}><P style={{ flex: 1 }}>{t('weekendDrop')}</P><Switch value={profile.weekend_drop} onValueChange={(v) => toggle('weekend_drop', v)} trackColor={{ true: C.maroon }} /></View>
         <View style={[s.row, { justifyContent: 'space-between' }]}><P style={{ flex: 1 }}>{t('fareAlerts')}</P><Switch value={profile.fare_alerts_push} onValueChange={(v) => toggle('fare_alerts_push', v)} trackColor={{ true: C.maroon }} /></View>
         <View style={[s.row, { justifyContent: 'space-between' }]}><P style={{ flex: 1 }}>AI assistant (Wayla)</P><Switch value={!!profile.ai_consent_at} onValueChange={(v) => update({ ai_consent_at: v ? new Date().toISOString() : null })} trackColor={{ true: C.maroon }} /></View>
+      </Card>
+      <Card>
+        <Text style={{ fontWeight: '700' }}>Account</Text>
+        <P sub small>{profile.is_anonymous ? 'Guest account on this phone. Add an email to keep your plans if you change phones.' : `Signed in as ${profile.email}`}</P>
+        <Row icon="user" label={profile.is_anonymous ? 'Add email / Sign in' : 'Account and password'} onPress={() => router.push('/account')} />
+        <Row icon="bell" label="Notifications inbox" onPress={() => router.push('/inbox')} />
       </Card>
       <Card>
         <Row icon="pin" label="Location" onPress={() => router.push('/location')} />

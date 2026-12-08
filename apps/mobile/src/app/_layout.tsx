@@ -19,7 +19,7 @@ function Gate() {
   useEffect(() => {
     if (!ready) return;
     SplashScreen.hideAsync().catch(() => {});
-    if (!onboarded && !['/onboarding', '/location', '/privacy'].includes(path)) router.replace('/onboarding');
+    if (!onboarded && !['/onboarding', '/location', '/privacy', '/account'].includes(path)) router.replace('/onboarding');
   }, [ready, onboarded, path]);
   useEffect(() => {
     setupChannels().catch(() => {});

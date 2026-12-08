@@ -3,7 +3,7 @@ import { View } from 'react-native';
 import { router } from 'expo-router';
 import { askForeground } from '@/lib/location';
 import { useSession } from '@/lib/session';
-import { supabase } from '@/lib/supabase';
+import { api } from '@/lib/api';
 import { t } from '@/lib/i18n';
 import { C } from '@/lib/theme';
 import { Btn, Card, H, P, Pill, Screen, s } from '@/components/ui';
@@ -14,7 +14,7 @@ export default function LocationScreen() {
   const { update } = useSession();
   const [manual, setManual] = useState(false);
   const [areas, setAreas] = useState<{ id: number; name_en: string }[]>([]);
-  useEffect(() => { if (manual) supabase.from('areas').select('id,name_en').order('name_en').then(({ data }) => setAreas(data ?? [])); }, [manual]);
+  useEffect(() => { if (manual) api.areas().then(setAreas).catch(() => setAreas([])); }, [manual]);
 
   const allow = async () => {
     const ok = await askForeground();

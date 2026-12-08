@@ -2,7 +2,6 @@ import React, { useCallback, useEffect, useState } from 'react';
 import { Alert, Text, View } from 'react-native';
 import { router, useFocusEffect } from 'expo-router';
 import { api, type PingResult, type ReplanOpt, type Stop } from '@/lib/api';
-import { supabase } from '@/lib/supabase';
 import { currentPos, startTracking, stopTracking } from '@/lib/location';
 import { registerPush } from '@/lib/push';
 import { t } from '@/lib/i18n';
@@ -22,16 +21,11 @@ export default function Trip() {
   const [busy, setBusy] = useState(false);
 
   const load = useCallback(async () => {
-    const { data: s } = await supabase.auth.getSession();
-    if (!s.session) return;
-    const { data: trip } = await supabase.from('trips').select('plan_id').eq('user_id', s.session.user.id).is('ended_at', null).maybeSingle();
-    const pid = trip?.plan_id ?? (await supabase.from('plans').select('id').eq('user_id', s.session.user.id).eq('status', 'approved').order('plan_date', { ascending: false }).limit(1).maybeSingle()).data?.id;
-    setActive(!!trip);
-    setPlanId(pid);
-    if (pid) {
-      const { data } = await supabase.from('plan_stops').select('*').eq('plan_id', pid).order('seq');
-      setStops((data ?? []).map((r) => ({ seq: r.seq, name: r.name, lat: r.lat, lng: r.lng, plannedStart: r.planned_start, plannedEnd: r.planned_end, leaveBy: r.leave_by ?? undefined, status: r.status, checks: r.checks ?? [], travelMinFromPrev: r.travel_min_from_prev ?? 0 })));
-    }
+    const r = await api.tripCurrent().catch(() => null);
+    if (!r) return;
+    setActive(r.active);
+    setPlanId(r.plan?.id);
+    setStops(r.stops);
   }, []);
   useFocusEffect(useCallback(() => { load(); }, [load]));
 

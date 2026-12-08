@@ -1,17 +1,23 @@
-import { supabase } from './supabase';
-import { SUPABASE_URL } from './config';
+import { API_URL } from './config';
+import { getToken } from './auth';
 
-export class ApiError extends Error { constructor(public code: string, public status: number, msg?: string) { super(msg ?? code); } }
+export class ApiError extends Error {
+  code: string;
+  status: number;
+  constructor(code: string, status: number, msg?: string) { super(msg ?? code); this.code = code; this.status = status; }
+}
 
-async function call<T>(fn: string, init: { method?: 'GET' | 'POST'; body?: unknown; query?: Record<string, string | undefined> } = {}): Promise<T> {
-  const { data } = await supabase.auth.getSession();
-  const token = data.session?.access_token;
+type Method = 'GET' | 'POST' | 'PATCH' | 'DELETE';
+export async function call<T>(path: string, init: { method?: Method; body?: unknown; query?: Record<string, string | undefined> } = {}): Promise<T> {
+  if (!API_URL) throw new ApiError('no_server', 0, 'Server address is not set');
   const qs = init.query ? '?' + new URLSearchParams(Object.entries(init.query).filter(([, v]) => v !== undefined) as [string, string][]).toString() : '';
-  const res = await fetch(`${SUPABASE_URL}/functions/v1/${fn}${qs}`, {
-    method: init.method ?? (init.body ? 'POST' : 'GET'),
-    headers: { 'Content-Type': 'application/json', ...(token ? { Authorization: `Bearer ${token}` } : {}) },
-    body: init.body ? JSON.stringify(init.body) : undefined,
+  const send = async (token: string) => fetch(`${API_URL}${path}${qs}`, {
+    method: init.method ?? (init.body !== undefined ? 'POST' : 'GET'),
+    headers: { ...(init.body !== undefined ? { 'Content-Type': 'application/json' } : {}), Authorization: `Bearer ${token}` },
+    body: init.body !== undefined ? JSON.stringify(init.body) : undefined,
   });
+  let res = await send(await getToken());
+  if (res.status === 401) res = await send(await getToken(true)); // access token expired: refresh once
   const json = await res.json().catch(() => ({}));
   if (!res.ok) throw new ApiError(json.error ?? 'network', res.status, json.message);
   return json as T;
@@ -31,16 +37,25 @@ export interface ReplanOpt { id: 'extend' | 'leave_now' | 'skip_next' | 'swap_ne
 export interface PingResult { signal: { type: string; seq?: number }; prompt?: string; options?: ReplanOpt[]; stops: Stop[]; progress: { done: number; total: number; label: string }; done?: boolean }
 
 export const api = {
-  chat: (b: { sessionId?: string; message: string; location?: { lat: number; lng: number }; locale?: string }) => call<{ sessionId: string; messageId?: string; reply: Reply }>('wayla-chat', { body: b }),
-  transcribe: (b: { audioBase64: string; mimeType: string; locale?: string }) => call<{ text: string }>('transcribe', { body: b }),
-  plan: (action: 'approve' | 'reverify' | 'cancel', planId: string) => call<{ ok: boolean; approved?: boolean }>('plan', { body: { action, planId } }),
-  tripStart: (planId: string) => call<{ tripId: string; stops: Stop[] }>('trip', { body: { action: 'start', planId } }),
-  tripPing: (lat: number, lng: number, accuracyM?: number) => call<PingResult>('trip', { body: { action: 'ping', lat, lng, accuracyM } }),
-  tripDecide: (optionId: string) => call<{ changeId: number; stops: Stop[]; dropped: string[] }>('trip', { body: { action: 'decide', optionId } }),
-  tripUndo: (changeId: number) => call<{ stops: Stop[] }>('trip', { body: { action: 'undo', changeId } }),
-  tripEnd: () => call<{ ok: boolean }>('trip', { body: { action: 'end' } }),
-  flights: (to: string, month: string, direct = false) => call<{ fares: { airline: string; departAt: string; priceQar: number; transfers: number; durationMin?: number; bookingUrl: string }[]; byDay: Record<string, number>; disclaimer: string; destination: string }>('flights', { query: { to, month, direct: direct ? '1' : undefined } }),
-  offers: (q?: string, category?: string, web = false) => call<{ verified: { id: string; title: string; merchant_name: string; discount_text?: string; ends_at: string; url?: string; source_type: string }[]; web: { title: string; merchant: string; detail: string; url: string }[]; webLabel: string; searchSuggestionsHtml: string | null }>('offers', { query: { q, category, web: web ? '1' : undefined } }),
-  place: (id: string, lang = 'en') => call<{ name: string; address?: string; rating?: number; ratingCount?: number; openNow?: boolean; hours: string[]; mapsUrl?: string; summary?: string; costQarPp?: number; photos: { url: string; by?: string }[]; location?: { latitude: number; longitude: number } }>('place-details', { query: { id, lang } }),
-  account: (action: 'export' | 'delete') => call<Record<string, unknown>>('account', { body: { action } }),
+  chat: (b: { sessionId?: string; message: string; location?: { lat: number; lng: number }; locale?: string }) => call<{ sessionId: string; messageId?: string; reply: Reply }>('/chat', { body: b }),
+  transcribe: (b: { audioBase64: string; mimeType: string; locale?: string }) => call<{ text: string }>('/transcribe', { body: b }),
+  plan: (action: 'approve' | 'reverify' | 'cancel', planId: string) => call<{ ok: boolean; approved?: boolean }>('/plan', { body: { action, planId } }),
+  tripStart: (planId: string) => call<{ tripId: string; stops: Stop[] }>('/trip', { body: { action: 'start', planId } }),
+  tripPing: (lat: number, lng: number, accuracyM?: number) => call<PingResult>('/trip', { body: { action: 'ping', lat, lng, accuracyM } }),
+  tripDecide: (optionId: string) => call<{ changeId: number; stops: Stop[]; dropped: string[] }>('/trip', { body: { action: 'decide', optionId } }),
+  tripUndo: (changeId: number) => call<{ stops: Stop[] }>('/trip', { body: { action: 'undo', changeId } }),
+  tripEnd: () => call<{ ok: boolean }>('/trip', { body: { action: 'end' } }),
+  flights: (to: string, month: string, direct = false) => call<{ fares: { airline: string; departAt: string; priceQar: number; transfers: number; durationMin?: number; bookingUrl: string }[]; byDay: Record<string, number>; disclaimer: string; destination: string }>('/flights', { query: { to, month, direct: direct ? '1' : undefined } }),
+  offers: (q?: string, category?: string, web = false) => call<{ verified: { id: string; title: string; merchant_name: string; discount_text?: string; ends_at: string; url?: string; source_type: string }[]; web: { title: string; merchant: string; detail: string; url: string }[]; webLabel: string; searchSuggestionsHtml: string | null }>('/offers', { query: { q, category, web: web ? '1' : undefined } }),
+  place: (id: string, lang = 'en') => call<{ name: string; address?: string; rating?: number; ratingCount?: number; openNow?: boolean; hours: string[]; mapsUrl?: string; summary?: string; costQarPp?: number; photos: { url: string; by?: string }[]; location?: { latitude: number; longitude: number } }>(`/places/${encodeURIComponent(id)}`, { query: { lang } }),
+  exportData: () => call<Record<string, unknown>>('/me/export'),
+  deleteAccount: () => call<{ deleted: boolean }>('/me', { method: 'DELETE' }),
+  areas: () => call<{ id: number; name_en: string; name_ar: string }[]>('/areas'),
+  events: (from: string, to: string) => call<{ id: string; title_en: string; category: string; venue_name: string; starts_at: string; is_free: boolean; price_min_qar: number | null; ticket_url: string | null; nearest_metro: string | null; source_name: string }[]>('/events', { query: { from, to } }),
+  planDetail: (id: string) => call<{ title: string; status: string; plan_date: string; verify_rounds: number; stops: { seq: number; name: string; planned_start: string; planned_end: string; checks: Check[] }[] }>(`/plans/${id}`),
+  tripCurrent: () => call<{ active: boolean; plan: { id: string; title: string } | null; stops: Stop[] }>('/trip/current'),
+  report: (b: { targetType: 'ai_reply' | 'place' | 'event' | 'offer'; targetId: string; reason: string; details?: string }) => call<{ ok: boolean }>('/reports', { body: b }),
+  pushToken: (token: string, platform: string) => call<{ ok: boolean }>('/me/push-token', { body: { token, platform } }),
+  notifications: () => call<{ items: { id: number; kind: string; title: string; body: string; data: Record<string, unknown>; read_at: string | null; sent_at: string }[]; unread: number }>('/me/notifications'),
+  markNotificationsRead: () => call<{ ok: boolean }>('/me/notifications/read', { body: {} }),
 };

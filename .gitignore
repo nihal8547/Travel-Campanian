@@ -15,7 +15,6 @@ apps/mobile/ios/
 *.jks
 google-services.json
 GoogleService-Info.plist
-supabase/.branches
-supabase/.temp
 .DS_Store
 coverage/
+backups/

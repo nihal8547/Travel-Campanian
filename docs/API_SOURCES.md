@@ -12,7 +12,7 @@ Nihal asked for Google APIs and free tiers everywhere. This is what is used and 
 | Flight prices | **Travelpayouts → Aviasales Data API** | Free affiliate program, you earn commission | **Google has no public flights API** (QPX closed 2018) and scraping Google Flights / Skyscanner breaks their terms. Fares are recent cached prices: app says "can change, book on partner". |
 | Events | Our verified table + daily Gemini Search discovery → admin approves | Free | No public Visit Qatar calendar API. |
 | Offers | Our verified table + Gemini Search (labelled "from the web") | Free | Talabat, Snoonu, ENTERTAINER have no public API; scraping not allowed. Partnerships later. |
-| Push | Expo Push + FCM | Free | |
-| Database, auth, functions | Supabase | Free plan for testing; Pro (~USD 25/month) for launch | |
+| Push | Expo Push (Android delivery via Google FCM key only, no Firebase SDK) + in-app inbox | Free | |
+| Database, login, API, jobs | Own VPS (Docker: PostgreSQL/PostGIS, Node.js, Caddy) | VPS cost only (2-4 GB RAM, about USD 5-12/month) | |
 
 **Cost guard rails in code:** per-user rate limits (chat 40/hour, voice 60/hour, places 120/hour), photos only for top 3 results, Google calls never cached (terms) but non-Google data cached (fares 6 h).

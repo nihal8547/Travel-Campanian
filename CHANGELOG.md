@@ -1,5 +1,14 @@
 # Changelog
 
+## 1.1.0 (versionCode 2) · 2026-12-08
+Backend moved to your own VPS. No Supabase, no Firebase.
+- New self-hosted backend (`backend/`): Node.js API + PostgreSQL/PostGIS + scheduled-jobs worker, all features kept.
+- Own login: guest account on first launch, optional email + password, rotating refresh tokens stored in the phone keystore, rate-limited sign-in.
+- One-command VPS setup with Docker Compose: HTTPS (Caddy, Let's Encrypt), daily database backups.
+- Notifications: Expo push plus a new in-app Notifications inbox (works even when push is off).
+- New screens: Account (add email, sign in, change password, sign out) and Notifications.
+- Admin panel signs in to the new API; admins are created with `npm run create-admin`.
+
 ## 1.0.0 (versionCode 1) · 2026-12-08
 First build.
 - Wayla chat (text + voice) with live Google checks: places, ratings, hours, traffic, weather; Google Search with sources.

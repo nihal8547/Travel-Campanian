@@ -23,7 +23,7 @@
 | **Register the app / developer verification** | | Keep the developer account verified |
 
 ## Qatar standards
-- **PDPPL (Law No. 13 of 2016)**: consent for AI processing and location, purpose stated, data minimisation (chat 90 days, trip coordinates cleared after 30 days), rights to access (Download my data) and erase (Delete my account), security (RLS on every table, secrets only on the server, HTTPS only). Keep a record of processing and a breach-notification plan before launch.
+- **PDPPL (Law No. 13 of 2016)**: consent for AI processing and location, purpose stated, data minimisation (chat 90 days, trip coordinates cleared after 30 days), rights to access (Download my data) and erase (Delete my account), security (database not exposed to the internet, every API route checks the signed-in user, scrypt-hashed passwords, rotating login tokens, secrets only on the server, HTTPS only). Note where the VPS is located (country) in the privacy policy, since PDPPL covers sending personal data abroad. Keep a record of processing and a breach-notification plan before launch.
 - **Arabic and RTL**: Arabic UI strings and RTL layout switch; Places and Gemini answers in Arabic when the app is in Arabic.
 - **Local culture**: Wayla avoids alcohol-centred suggestions unless asked, reminds about modest dress for mosques and souqs, knows Friday prayer closures and Ramadan hours.
 - **Currency and time**: QAR everywhere, Asia/Qatar time (UTC+3), weekend Friday–Saturday.

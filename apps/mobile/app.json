@@ -2,7 +2,7 @@
   "expo": {
     "name": "Wayla",
     "slug": "travel-app-",
-    "version": "1.0.0",
+    "version": "1.1.0",
     "orientation": "portrait",
     "icon": "./assets/images/icon.png",
     "scheme": "wayla",
@@ -21,7 +21,7 @@
     },
     "android": {
       "package": "qa.wayla.app",
-      "versionCode": 1,
+      "versionCode": 2,
       "adaptiveIcon": {
         "backgroundColor": "#7A1131",
         "foregroundImage": "./assets/images/android-icon-foreground.png",
@@ -79,11 +79,11 @@
           "enableBackgroundRecording": false
         }
       ],
-      "expo-localization"
+      "expo-localization",
+      "expo-secure-store"
     ],
     "extra": {
-      "supabaseUrl": "",
-      "supabaseAnonKey": "",
+      "apiUrl": "",
       "eas": {
         "projectId": "b8f8850b-c23b-4165-9649-d911aacfe701"
       }

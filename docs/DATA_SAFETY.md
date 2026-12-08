@@ -8,7 +8,7 @@
 | Precise location | Yes | Yes, with Google Routes for drive times | App functionality (trip mode) | Optional (only during a trip you start) | Last position kept per trip, cleared after 30 days |
 | App interactions / in-app messages (chat with Wayla) | Yes | Yes, with Google Gemini (AI processing) | App functionality | Optional (Wayla can be turned off) | Deleted after 90 days |
 | Audio (voice messages) | Yes | Yes, with Google Gemini for speech-to-text | App functionality | Optional | Processed and discarded, not stored |
-| User IDs (account id), device push token | Yes | Expo / Firebase to deliver notifications | App functionality | Required for push only | |
+| User IDs (account id), device push token | Yes | Expo / Google FCM to deliver notifications | App functionality | Required for push only | |
 | Email (only if the user adds one) | Optional | No | Account management | Optional | |
 | Crash logs / diagnostics | No in v1.0.0 | | | | Add if you enable Sentry later |
 

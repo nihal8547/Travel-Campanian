@@ -1,0 +1,87 @@
+# Wayla on your own VPS: PostgreSQL + PostGIS, API, scheduled-jobs worker, admin panel, Caddy (HTTPS), daily backups.
+# Setup: cp .env.example .env, fill it in, then: docker compose up -d --build   (see docs/DEPLOY.md)
+name: wayla
+
+x-api-env: &api-env
+  DATABASE_URL: postgres://wayla:${POSTGRES_PASSWORD}@db:5432/wayla
+  JWT_SECRET: ${JWT_SECRET}
+  PUBLIC_URL: https://${API_DOMAIN}
+  CORS_ORIGINS: https://${ADMIN_DOMAIN}
+  MEDIA_DIR: /data/media
+  GEMINI_API_KEY: ${GEMINI_API_KEY:-}
+  GEMINI_MODEL: ${GEMINI_MODEL:-gemini-3.5-flash}
+  GEMINI_IMAGE_MODEL: ${GEMINI_IMAGE_MODEL:-gemini-3.1-flash-image}
+  GEMINI_SEARCH: ${GEMINI_SEARCH:-on}
+  GOOGLE_MAPS_API_KEY: ${GOOGLE_MAPS_API_KEY:-}
+  TRAVELPAYOUTS_TOKEN: ${TRAVELPAYOUTS_TOKEN:-}
+  TRAVELPAYOUTS_MARKER: ${TRAVELPAYOUTS_MARKER:-}
+  EXPO_ACCESS_TOKEN: ${EXPO_ACCESS_TOKEN:-}
+  MAX_CHAT_PER_HOUR: ${MAX_CHAT_PER_HOUR:-40}
+  APP_VERSION: 1.1.0
+
+services:
+  db:
+    image: postgis/postgis:17-3.5-alpine
+    restart: unless-stopped
+    environment:
+      POSTGRES_DB: wayla
+      POSTGRES_USER: wayla
+      POSTGRES_PASSWORD: ${POSTGRES_PASSWORD:?set POSTGRES_PASSWORD in .env}
+    volumes: [dbdata:/var/lib/postgresql/data]
+    healthcheck:
+      test: ["CMD-SHELL", "pg_isready -U wayla -d wayla"]
+      interval: 10s
+      retries: 10
+    # no ports: the database is never reachable from the internet
+
+  api:
+    build: ./backend
+    restart: unless-stopped
+    environment: *api-env
+    volumes: [media:/data/media]
+    depends_on: { db: { condition: service_healthy } }
+
+  worker:
+    build: ./backend
+    restart: unless-stopped
+    command: ["node", "src/worker.ts"]
+    environment: *api-env
+    volumes: [media:/data/media]
+    depends_on: { api: { condition: service_healthy } }
+    healthcheck: { disable: true }
+
+  admin:
+    build:
+      context: ./apps/admin
+      args: { NEXT_PUBLIC_API_URL: "https://${API_DOMAIN}" }
+    restart: unless-stopped
+    depends_on: [api]
+
+  caddy:
+    image: caddy:2-alpine
+    restart: unless-stopped
+    ports: ["80:80", "443:443", "443:443/udp"]
+    environment:
+      API_DOMAIN: ${API_DOMAIN:?set API_DOMAIN in .env}
+      ADMIN_DOMAIN: ${ADMIN_DOMAIN:?set ADMIN_DOMAIN in .env}
+    volumes:
+      - ./deploy/Caddyfile:/etc/caddy/Caddyfile:ro
+      - caddy_data:/data
+      - caddy_config:/config
+    depends_on: [api, admin]
+
+  backup:
+    image: postgis/postgis:17-3.5-alpine
+    restart: unless-stopped
+    environment: { PGPASSWORD: "${POSTGRES_PASSWORD}" }
+    volumes:
+      - ./backups:/backups
+      - ./deploy/backup.sh:/backup.sh:ro
+    entrypoint: ["sh", "/backup.sh"]
+    depends_on: { db: { condition: service_healthy } }
+
+volumes:
+  dbdata:
+  media:
+  caddy_data:
+  caddy_config:

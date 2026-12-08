@@ -1,0 +1,122 @@
+// Profile, consents, push tokens, inbox, reports, account export/delete (Qatar PDPPL + Google Play account deletion).
+import type { FastifyInstance } from 'fastify';
+import { sql } from '../db.ts';
+import { HttpError, isUuid, rateLimit, requireUser, str } from '../http.ts';
+
+const PROFILE_COLS = ['display_name', 'locale', 'user_type', 'home_area_id', 'interests', 'budget_level', 'has_kids', 'diet', 'transport_pref', 'weekend_drop', 'fare_alerts_push'] as const;
+
+async function profileOf(id: string) {
+  const [p] = await sql`select p.*, u.email, u.is_anonymous from profiles p join users u on u.id = p.id where p.id = ${id}`;
+  if (!p) throw new HttpError(404, 'no_profile');
+  return p;
+}
+
+export async function meRoutes(app: FastifyInstance) {
+  app.get('/me', async (req) => profileOf((await requireUser(req)).id));
+
+  app.patch('/me', async (req) => {
+    const u = await requireUser(req);
+    const b = (req.body ?? {}) as Record<string, unknown>;
+    const patch: Record<string, unknown> = {};
+    for (const k of PROFILE_COLS) if (k in b) patch[k] = b[k];
+    // Consents are stamped by the server clock; sending null withdraws consent.
+    for (const k of ['ai_consent_at', 'location_consent_at'] as const) if (k in b) patch[k] = b[k] ? new Date().toISOString() : null;
+    if (Object.keys(patch).length) {
+      try { await sql`update profiles set ${sql(patch as never, Object.keys(patch) as never)} where id = ${u.id}`; } catch (e) {
+        if (String((e as { code?: string }).code).startsWith('23')) throw new HttpError(400, 'bad_value'); // check constraint
+        throw e;
+      }
+    }
+    return profileOf(u.id);
+  });
+
+  app.post('/me/push-token', async (req) => {
+    const u = await requireUser(req);
+    const b = (req.body ?? {}) as { token?: string; platform?: string };
+    const token = str(b.token);
+    if (!/^(ExponentPushToken|ExpoPushToken)\[[^\]]{10,200}\]$/.test(token)) throw new HttpError(400, 'bad_token');
+    const platform = b.platform === 'ios' ? 'ios' : 'android';
+    await sql`insert into push_tokens (user_id, token, platform) values (${u.id}, ${token}, ${platform})
+      on conflict (user_id, token) do update set updated_at = now()`;
+    return { ok: true };
+  });
+
+  app.delete('/me/push-token', async (req) => {
+    const u = await requireUser(req);
+    const token = str((req.body as { token?: string } | undefined)?.token);
+    await sql`delete from push_tokens where user_id = ${u.id} ${token ? sql`and token = ${token}` : sql``}`;
+    return { ok: true };
+  });
+
+  app.get('/me/notifications', async (req) => {
+    const u = await requireUser(req);
+    const items = await sql`select id, kind, title, body, data, read_at, sent_at from notifications_log
+      where user_id = ${u.id} and title is not null order by sent_at desc limit 50`;
+    return { items, unread: items.filter((i) => !i.read_at).length };
+  });
+
+  app.post('/me/notifications/read', async (req) => {
+    const u = await requireUser(req);
+    await sql`update notifications_log set read_at = now() where user_id = ${u.id} and read_at is null`;
+    return { ok: true };
+  });
+
+  // Report button on AI replies, places, events, offers (Play AI-generated content policy)
+  app.post('/reports', async (req) => {
+    const u = await requireUser(req);
+    await rateLimit(u.id, 'report', 3600, 30);
+    const b = (req.body ?? {}) as { targetType?: string; targetId?: string; reason?: string; details?: string };
+    if (!['ai_reply', 'place', 'event', 'offer'].includes(str(b.targetType)) || !str(b.targetId)) throw new HttpError(400, 'bad_target');
+    const reason = ['wrong_info', 'offensive', 'unsafe', 'closed', 'other'].includes(str(b.reason)) ? str(b.reason) : 'other';
+    await sql`insert into content_reports (user_id, target_type, target_id, reason, details)
+      values (${u.id}, ${str(b.targetType)}, ${str(b.targetId).slice(0, 100)}, ${reason}, ${str(b.details).slice(0, 1000) || null})`;
+    return { ok: true };
+  });
+
+  // Right of access (PDPPL): everything we hold about the user
+  app.get('/me/export', async (req) => {
+    const u = await requireUser(req);
+    await rateLimit(u.id, 'export', 3600, 5);
+    const [user] = await sql`select id, email, is_anonymous, created_at, last_login_at from users where id = ${u.id}`;
+    const [profile, plans, chat, alerts, reports, notifications] = await Promise.all([
+      profileOf(u.id),
+      sql`select p.*, coalesce((select json_agg(s order by s.seq) from plan_stops s where s.plan_id = p.id), '[]') as stops from plans p where p.user_id = ${u.id}`,
+      sql`select role, text, created_at from chat_messages where user_id = ${u.id} order by created_at`,
+      sql`select * from fare_alerts where user_id = ${u.id}`,
+      sql`select target_type, target_id, reason, details, created_at from content_reports where user_id = ${u.id}`,
+      sql`select kind, title, body, sent_at from notifications_log where user_id = ${u.id}`,
+    ]);
+    return { exportedAt: new Date().toISOString(), account: user, profile, plans, chat, fareAlerts: alerts, reports, notifications };
+  });
+
+  // In-app account deletion (Google Play requirement). Every user table cascades; reports are kept anonymised.
+  app.delete('/me', async (req) => {
+    const u = await requireUser(req);
+    await sql`delete from users where id = ${u.id}`;
+    return { deleted: true };
+  });
+
+  // Public data used by the app
+  app.get('/areas', async () => sql`select id::int as id, name_en, name_ar, st_y(location::geometry) as lat, st_x(location::geometry) as lng from areas order by name_en`);
+
+  app.get('/events', async (req) => {
+    await requireUser(req);
+    const q = req.query as { from?: string; to?: string };
+    const from = q.from && !Number.isNaN(Date.parse(q.from)) ? new Date(q.from).toISOString() : new Date().toISOString();
+    const to = q.to && !Number.isNaN(Date.parse(q.to)) ? new Date(q.to).toISOString() : new Date(Date.now() + 14 * 864e5).toISOString();
+    return sql`select id, title_en, title_ar, category, venue_name, starts_at, ends_at, is_free, price_min_qar, ticket_url, nearest_metro, source_name, source_url,
+        st_y(location::geometry) as lat, st_x(location::geometry) as lng,
+        (select storage_path from media m where m.target_type = 'event' and m.target_id = e.id::text) as image_path
+      from events e where status = 'published' and starts_at >= ${from} and starts_at <= ${to} order by starts_at limit 40`;
+  });
+
+  app.get('/plans/:id', async (req) => {
+    const u = await requireUser(req);
+    const id = (req.params as { id: string }).id;
+    if (!isUuid(id)) throw new HttpError(404, 'plan_not_found');
+    const [plan] = await sql`select id, title, status, plan_date, verify_rounds, party_size, budget_qar_pp, transport from plans where id = ${id} and user_id = ${u.id}`;
+    if (!plan) throw new HttpError(404, 'plan_not_found');
+    const stops = await sql`select seq, name, lat, lng, planned_start, planned_end, leave_by, status, checks, travel_min_from_prev from plan_stops where plan_id = ${id} order by seq`;
+    return { ...plan, stops };
+  });
+}

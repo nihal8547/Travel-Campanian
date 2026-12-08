@@ -1,15 +1,10 @@
 {
   "name": "travel-campanian",
-  "version": "1.0.0",
+  "version": "1.1.0",
   "private": true,
-  "description": "Wayla: Qatar travel companion. Expo app + Supabase backend + Next.js admin.",
+  "description": "Wayla: Qatar travel companion. Expo app + self-hosted Node.js API (PostgreSQL/PostGIS) + Next.js admin.",
   "scripts": {
-    "test": "vitest run",
-    "typecheck:backend": "tsc -p supabase/functions/tsconfig.json --noEmit"
-  },
-  "devDependencies": {
-    "@supabase/supabase-js": "^2.120.0",
-    "typescript": "^5.9.0",
-    "vitest": "^3.2.0"
+    "test": "npm --prefix backend test",
+    "typecheck": "npm --prefix backend run typecheck && npm --prefix apps/mobile run typecheck && npm --prefix apps/admin run typecheck"
   }
 }

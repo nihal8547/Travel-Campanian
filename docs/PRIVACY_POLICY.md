@@ -15,7 +15,7 @@ Wayla ("we") is a travel and weekend companion app for Qatar. This policy explai
 
 ## Who processes your data
 - **Google** (Gemini AI, Places, Routes, Weather) to answer your questions. AI processing happens only after you agree on the consent screen.
-- **Supabase** (database and servers), **Expo / Firebase** (notifications).
+- **Our own servers** (database and API, run by us on a rented server), **Expo / Google Firebase Cloud Messaging** (only to deliver notifications to your phone).
 - **Travel partner (Aviasales via Travelpayouts)** only when you open a booking link; booking happens on their site under their policy.
 We do not sell your data and do not use it for advertising.
 

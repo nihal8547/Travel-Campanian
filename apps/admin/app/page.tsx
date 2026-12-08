@@ -1,36 +1,23 @@
 'use client';
 import { useCallback, useEffect, useState } from 'react';
-import type { Session } from '@supabase/supabase-js';
-import { fmt, fn, supabase } from '@/lib';
+import { api, fmt, getSession, login, logout, type AdminSession } from '@/lib';
 
 type Tab = 'dashboard' | 'places' | 'events' | 'offers' | 'reports' | 'media';
 type Row = Record<string, any>; // eslint-disable-line @typescript-eslint/no-explicit-any
 
 export default function Admin() {
-  const [session, setSession] = useState<Session | null>(null);
-  const [isAdmin, setIsAdmin] = useState<boolean | null>(null);
+  const [session, setSession] = useState<AdminSession | null>(null);
   const [tab, setTab] = useState<Tab>('dashboard');
   const [note, setNote] = useState<{ text: string; err?: boolean } | null>(null);
+  useEffect(() => { setSession(getSession()); }, []);
+  const say = useCallback((text: string, err = false) => { setNote({ text, err }); setTimeout(() => setNote(null), 5000); }, []);
 
-  useEffect(() => {
-    supabase.auth.getSession().then(({ data }) => setSession(data.session));
-    const { data } = supabase.auth.onAuthStateChange((_e, s) => setSession(s));
-    return () => data.subscription.unsubscribe();
-  }, []);
-  useEffect(() => {
-    if (!session) { setIsAdmin(null); return; }
-    supabase.from('admins').select('user_id').eq('user_id', session.user.id).maybeSingle().then(({ data }) => setIsAdmin(!!data));
-  }, [session]);
-
-  const say = (text: string, err = false) => { setNote({ text, err }); setTimeout(() => setNote(null), 5000); };
-
-  if (!session) return <Login />;
-  if (isAdmin === false) return <div className="wrap"><div className="card">This account is not an admin. Ask the owner to add your user id to the admins table.<br /><span className="sub">{session.user.id}</span><br /><button className="ghost" onClick={() => supabase.auth.signOut()}>Sign out</button></div></div>;
-  if (isAdmin === null) return <div className="wrap">Loading…</div>;
+  if (!session) return <Login onIn={setSession} />;
+  if (session.user.role !== 'admin') return <div className="wrap"><div className="card">This account is not an admin. On the server run: <code>docker compose exec api npm run create-admin -- email password</code><br /><button className="ghost" onClick={async () => { await logout(); setSession(null); }}>Sign out</button></div></div>;
 
   return (
     <div className="wrap">
-      <div className="top"><h1>⭐ Wayla Admin</h1><span className="sub">{session.user.email}</span><button className="ghost" onClick={() => supabase.auth.signOut()}>Sign out</button></div>
+      <div className="top"><h1>⭐ Wayla Admin</h1><span className="sub">{session.user.email}</span><button className="ghost" onClick={async () => { await logout(); setSession(null); }}>Sign out</button></div>
       <div className="tabs">
         {(['dashboard', 'places', 'events', 'offers', 'reports', 'media'] as Tab[]).map((t) => <button key={t} className={`tab ${tab === t ? 'on' : ''}`} onClick={() => setTab(t)}>{t[0].toUpperCase() + t.slice(1)}</button>)}
       </div>
@@ -45,7 +32,7 @@ export default function Admin() {
   );
 }
 
-function Login() {
+function Login({ onIn }: { onIn: (s: AdminSession) => void }) {
   const [email, setEmail] = useState('');
   const [password, setPassword] = useState('');
   const [err, setErr] = useState('');
@@ -56,7 +43,7 @@ function Login() {
         <div style={{ display: 'grid', gap: 10 }}>
           <input placeholder="Email" value={email} onChange={(e) => setEmail(e.target.value)} />
           <input placeholder="Password" type="password" value={password} onChange={(e) => setPassword(e.target.value)} />
-          <button onClick={async () => { const { error } = await supabase.auth.signInWithPassword({ email, password }); setErr(error?.message ?? ''); }}>Sign in</button>
+          <button onClick={async () => { try { onIn(await login(email, password)); } catch (e) { setErr((e as Error).message); } }}>Sign in</button>
           {err ? <div className="msg err">{err}</div> : null}
         </div>
       </div>
@@ -67,21 +54,10 @@ function Login() {
 function Dashboard({ say, go }: { say: (t: string, e?: boolean) => void; go: (t: Tab) => void }) {
   const [k, setK] = useState<Record<string, number>>({});
   const [busy, setBusy] = useState(false);
-  const load = useCallback(async () => {
-    const c = async (table: string, f?: (q: any) => any) => { let q = supabase.from(table).select('*', { count: 'exact', head: true }); if (f) q = f(q); return (await q).count ?? 0; }; // eslint-disable-line @typescript-eslint/no-explicit-any
-    setK({
-      places: await c('places', (q) => q.eq('status', 'active')),
-      draftEvents: await c('events', (q) => q.eq('status', 'draft')),
-      liveEvents: await c('events', (q) => q.eq('status', 'published').gte('starts_at', new Date().toISOString())),
-      draftOffers: await c('offers', (q) => q.eq('status', 'draft')),
-      liveOffers: await c('offers', (q) => q.eq('status', 'published').gt('ends_at', new Date().toISOString())),
-      reports: await c('content_reports', (q) => q.eq('status', 'open')),
-      users: await c('profiles'),
-    });
-  }, []);
+  const load = useCallback(async () => { try { setK(await api<Record<string, number>>('/admin/stats')); } catch (e) { say(String(e), true); } }, [say]);
   useEffect(() => { load(); }, [load]);
-  const discover = async () => { setBusy(true); try { const r = await fn<{ draftEvents: number; draftOffers: number }>('discover', {}); say(`Found ${r.draftEvents} new events and ${r.draftOffers} offers from Google Search. Review them as drafts.`); load(); } catch (e) { say(String(e), true); } finally { setBusy(false); } };
-  const items: [string, string, Tab][] = [['Active places (from Google)', 'places', 'places'], ['Events to approve', 'draftEvents', 'events'], ['Upcoming live events', 'liveEvents', 'events'], ['Offers to approve', 'draftOffers', 'offers'], ['Live offers', 'liveOffers', 'offers'], ['Open reports', 'reports', 'reports'], ['Users', 'users', 'dashboard']];
+  const discover = async () => { setBusy(true); try { const r = await api<{ draftEvents: number; draftOffers: number }>('/admin/discover', 'POST', {}); say(`Found ${r.draftEvents} new events and ${r.draftOffers} offers from Google Search. Review them as drafts.`); load(); } catch (e) { say(String(e), true); } finally { setBusy(false); } };
+  const items: [string, string, Tab][] = [['Active places (from Google)', 'places', 'places'], ['Events to approve', 'draftEvents', 'events'], ['Upcoming live events', 'liveEvents', 'events'], ['Offers to approve', 'draftOffers', 'offers'], ['Live offers', 'liveOffers', 'offers'], ['Open reports', 'reports', 'reports'], ['Users', 'users', 'dashboard'], ['Devices with push', 'pushDevices', 'dashboard']];
   return (
     <>
       <div className="kpis">{items.map(([label, key, t]) => <div key={key} className="card kpi" onClick={() => go(t)} style={{ cursor: 'pointer' }}><b>{k[key] ?? '…'}</b><span className="sub">{label}</span></div>)}</div>
@@ -95,10 +71,10 @@ function Places({ say }: { say: (t: string, e?: boolean) => void }) {
   const [q, setQ] = useState('');
   const [cat, setCat] = useState('');
   const [busy, setBusy] = useState(false);
-  const load = useCallback(async () => { const { data } = await supabase.from('places').select('id,google_place_id,name_en,category,indoor,shaded,family_friendly,avg_cost_qar,tags,status,location_refreshed_at').order('created_at', { ascending: false }).limit(200); setRows(data ?? []); }, []);
+  const load = useCallback(async () => { setRows(await api<Row[]>('/admin/places').catch(() => [])); }, []);
   useEffect(() => { load(); }, [load]);
-  const run = async (body: unknown) => { setBusy(true); try { const r = await fn<{ imported: number }>('places-sync', body); say(`Imported ${r.imported} places from Google.`); load(); } catch (e) { say(String(e), true); } finally { setBusy(false); } };
-  const patch = async (id: string, p: Row) => { const { error } = await supabase.from('places').update(p).eq('id', id); if (error) say(error.message, true); else load(); };
+  const run = async (body: unknown) => { setBusy(true); try { const r = await api<{ imported: number }>('/admin/places-sync', 'POST', body); say(`Imported ${r.imported} places from Google.`); load(); } catch (e) { say(String(e), true); } finally { setBusy(false); } };
+  const patch = async (id: string, p: Row) => { try { await api(`/admin/places/${id}`, 'PATCH', p); load(); } catch (e) { say(String(e), true); } };
   return (
     <>
       <div className="card">
@@ -130,18 +106,9 @@ function Places({ say }: { say: (t: string, e?: boolean) => void }) {
 function Items({ kind, say }: { kind: 'events' | 'offers'; say: (t: string, e?: boolean) => void }) {
   const [rows, setRows] = useState<Row[]>([]);
   const [filter, setFilter] = useState<'draft' | 'published' | 'all'>('draft');
-  const load = useCallback(async () => {
-    let q = supabase.from(kind).select('*').order(kind === 'events' ? 'starts_at' : 'ends_at', { ascending: true }).limit(200);
-    if (filter !== 'all') q = q.eq('status', filter);
-    const { data } = await q; setRows(data ?? []);
-  }, [kind, filter]);
+  const load = useCallback(async () => { setRows(await api<Row[]>(`/admin/${kind}?status=${filter}`).catch(() => [])); }, [kind, filter]);
   useEffect(() => { load(); }, [load]);
-  const set = async (id: string, p: Row) => {
-    const { data: u } = await supabase.auth.getUser();
-    const extra = p.status === 'published' ? (kind === 'events' ? { verified_by: u.user?.id, verified_at: new Date().toISOString() } : { verified_at: new Date().toISOString(), source_type: 'verified' }) : {};
-    const { error } = await supabase.from(kind).update({ ...p, ...extra }).eq('id', id);
-    if (error) say(error.message, true); else { say('Saved'); load(); }
-  };
+  const set = async (id: string, p: Row) => { try { await api(`/admin/${kind}/${id}`, 'PATCH', p); say('Saved'); load(); } catch (e) { say(String(e), true); } };
   return (
     <>
       <div className="tabs">{(['draft', 'published', 'all'] as const).map((f) => <button key={f} className={`tab ${filter === f ? 'on' : ''}`} onClick={() => setFilter(f)}>{f}</button>)}</div>
@@ -156,7 +123,7 @@ function Items({ kind, say }: { kind: 'events' | 'offers'; say: (t: string, e?: 
               {(r.source_url || r.url) ? <a className="sub" href={r.source_url ?? r.url} target="_blank" rel="noreferrer">Check source ↗</a> : null}
             </div>
             {r.status !== 'published' ? <button onClick={() => set(r.id, { status: 'published' })}>Approve & publish</button> : <button className="soft" onClick={() => set(r.id, { status: kind === 'events' ? 'cancelled' : 'expired' })}>Unpublish</button>}
-            {r.status === 'draft' ? <button className="ghost" onClick={async () => { await supabase.from(kind).delete().eq('id', r.id); load(); }}>Reject</button> : null}
+            {r.status === 'draft' ? <button className="ghost" onClick={async () => { await api(`/admin/${kind}/${r.id}`, 'DELETE').catch(() => {}); load(); }}>Reject</button> : null}
           </div>
           {kind === 'events' ? (
             <div className="row" style={{ marginTop: 8 }}>
@@ -175,22 +142,17 @@ function NewItem({ kind, onSaved, say }: { kind: 'events' | 'offers'; onSaved: (
   const [open, setOpen] = useState(false);
   const [f, setF] = useState<Row>({});
   const save = async () => {
-    let row: Row;
-    if (kind === 'events') {
-      const { data: venue } = await supabase.from('places').select('location').eq('google_place_id', f.venue_place_id ?? '').maybeSingle();
-      if (!venue && !(f.lat && f.lng)) { say('Give the venue Google place ID (import it in Places first) or lat/lng', true); return; }
-      row = { title_en: f.title, category: f.category ?? 'other', venue_name: f.venue, location: venue?.location ?? `POINT(${f.lng} ${f.lat})`, starts_at: new Date(`${f.start}:00+03:00`).toISOString(), is_free: !!f.free, price_min_qar: f.price ? Number(f.price) : null, ticket_url: f.ticket || null, source_name: f.source_name ?? 'Admin', source_url: f.source_url, status: 'draft' };
-    } else {
-      row = { title: f.title, merchant_name: f.merchant, category: f.category ?? 'other', discount_text: f.discount, ends_at: new Date(`${f.ends}T23:59:00+03:00`).toISOString(), url: f.url || null, source_type: 'verified', status: 'draft' };
-    }
-    const { error } = await supabase.from(kind).insert(row);
-    if (error) say(error.message, true); else { setOpen(false); setF({}); onSaved(); }
+    const row: Row = kind === 'events'
+      ? { title_en: f.title, category: f.category ?? 'other', venue_name: f.venue, venue_place_id: f.venue_place_id || undefined, lat: f.lat ? Number(f.lat) : undefined, lng: f.lng ? Number(f.lng) : undefined,
+          starts_at: f.start ? new Date(`${f.start}:00+03:00`).toISOString() : undefined, is_free: !!f.free, price_min_qar: f.price ? Number(f.price) : null, ticket_url: f.ticket || null, source_name: f.source_name || 'Admin', source_url: f.source_url }
+      : { title: f.title, merchant_name: f.merchant, category: f.category ?? 'other', discount_text: f.discount, ends_at: f.ends ? new Date(`${f.ends}T23:59:00+03:00`).toISOString() : undefined, url: f.url || null, source_type: 'verified' };
+    try { await api(`/admin/${kind}`, 'POST', row); setOpen(false); setF({}); onSaved(); } catch (e) { say(String(e), true); }
   };
   const inp = (k: string, ph: string, type = 'text') => <input placeholder={ph} type={type} value={f[k] ?? ''} onChange={(e) => setF({ ...f, [k]: e.target.value })} />;
   if (!open) return <button className="soft" style={{ marginBottom: 12 }} onClick={() => setOpen(true)}>+ Add {kind === 'events' ? 'event' : 'offer'} manually</button>;
   return (
     <div className="card"><div className="row">
-      {kind === 'events' ? <>{inp('title', 'Title')}{inp('venue', 'Venue name')}{inp('venue_place_id', 'Venue Google place ID')}{inp('start', 'Start', 'datetime-local')}{inp('price', 'Min price QAR')}{inp('ticket', 'Ticket URL')}{inp('source_name', 'Source name')}{inp('source_url', 'Source URL')}
+      {kind === 'events' ? <>{inp('title', 'Title')}{inp('venue', 'Venue name')}{inp('venue_place_id', 'Venue Google place ID')}{inp('lat', 'or Lat')}{inp('lng', 'Lng')}{inp('start', 'Start', 'datetime-local')}{inp('price', 'Min price QAR')}{inp('ticket', 'Ticket URL')}{inp('source_name', 'Source name')}{inp('source_url', 'Source URL')}
         <select value={f.category ?? 'other'} onChange={(e) => setF({ ...f, category: e.target.value })}>{['fireworks', 'concert', 'festival', 'sport', 'family', 'exhibition', 'food', 'religious', 'other'].map((c) => <option key={c}>{c}</option>)}</select>
         <label><input type="checkbox" checked={!!f.free} onChange={(e) => setF({ ...f, free: e.target.checked })} /> Free</label></>
         : <>{inp('merchant', 'Merchant')}{inp('title', 'Title')}{inp('discount', 'Discount text')}{inp('ends', 'Ends', 'date')}{inp('url', 'URL')}
@@ -202,9 +164,9 @@ function NewItem({ kind, onSaved, say }: { kind: 'events' | 'offers'; onSaved: (
 
 function Reports({ say }: { say: (t: string, e?: boolean) => void }) {
   const [rows, setRows] = useState<Row[]>([]);
-  const load = useCallback(async () => { const { data } = await supabase.from('content_reports').select('*').eq('status', 'open').order('created_at', { ascending: false }).limit(100); setRows(data ?? []); }, []);
+  const load = useCallback(async () => { setRows(await api<Row[]>('/admin/reports').catch(() => [])); }, []);
   useEffect(() => { load(); }, [load]);
-  const set = async (id: string, status: string) => { const { error } = await supabase.from('content_reports').update({ status }).eq('id', id); if (error) say(error.message, true); else load(); };
+  const set = async (id: string, status: string) => { try { await api(`/admin/reports/${id}`, 'PATCH', { status }); load(); } catch (e) { say(String(e), true); } };
   return (
     <div className="card">
       <div className="sub">User reports on AI replies, places, events and offers (Play AI-generated content policy: review and act).</div>
@@ -222,7 +184,7 @@ function Media({ say }: { say: (t: string, e?: boolean) => void }) {
   const [prompt, setPrompt] = useState('A calm Qatar beach at sunset with a dhow boat');
   const [url, setUrl] = useState('');
   const [busy, setBusy] = useState(false);
-  const gen = async () => { setBusy(true); try { const r = await fn<{ url: string }>('media-generate', { targetType: type, targetId: id, prompt }); setUrl(r.url); say('Illustration saved. It shows with an "AI illustration" label in the app.'); } catch (e) { say(String(e), true); } finally { setBusy(false); } };
+  const gen = async () => { setBusy(true); try { const r = await api<{ url: string }>('/admin/media', 'POST', { targetType: type, targetId: id, prompt }); setUrl(r.url); say('Illustration saved. It shows with an "AI illustration" label in the app.'); } catch (e) { say(String(e), true); } finally { setBusy(false); } };
   return (
     <div className="card">
       <b>AI illustrations (Gemini image)</b>

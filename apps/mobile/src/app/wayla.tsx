@@ -9,7 +9,6 @@ import { currentPos } from '@/lib/location';
 import { toBase64 } from '@/lib/base64';
 import { locale, t } from '@/lib/i18n';
 import { C, F } from '@/lib/theme';
-import { supabase } from '@/lib/supabase';
 import { Icon } from '@/components/Icon';
 import { Mascot } from '@/components/Mascot';
 import { ChecksCard, MiniMap, PlaceTiles, PlanCard } from '@/components/Cards';
@@ -88,8 +87,7 @@ export default function Wayla() {
     ]);
   };
   const doReport = async (m: Msg, reason: string) => {
-    const { data } = await supabase.auth.getSession();
-    await supabase.from('content_reports').insert({ user_id: data.session?.user.id, target_type: 'ai_reply', target_id: m.messageId ?? m.id, reason, details: m.text.slice(0, 1000) });
+    await api.report({ targetType: 'ai_reply', targetId: String(m.messageId ?? m.id), reason, details: m.text.slice(0, 1000) });
     Alert.alert(t('reported'));
   };
 

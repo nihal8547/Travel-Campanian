@@ -1,3 +1,0 @@
--- Local development only. Make yourself admin after signing up in the admin panel:
---   insert into public.admins (user_id) values ('<your auth user id>');
--- Real places come from Google: Admin > Places > "Seed Qatar basics".

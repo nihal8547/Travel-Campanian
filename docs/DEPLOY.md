@@ -1,62 +1,85 @@
-# Deploy guide (step by step)
+# Deploy guide (your own VPS)
 
-Manglish: Ee steps order-il cheythaal mathi. Keys ellam **server secrets** aayi mathram vekkuka, app-il idaruthu.
+Manglish: Ee steps order-il cheythaal mathi. Ellam ningalude VPS-il aanu: database, API, admin panel, HTTPS, backup. Firebase-o Supabase-o venda. Keys ellam VPS-ile `.env` file-il mathram, app-il idaruthu.
 
-## 1. Google Cloud (one project, billing on, free monthly caps apply)
-Enable these APIs and create **two keys**:
+## What runs on the VPS
 
-| Key | APIs | Restrict to |
+| Container | What it does |
+|---|---|
+| `db` | PostgreSQL 17 + PostGIS ("near me" search). Not open to the internet. |
+| `api` | Node.js API: login, Wayla chat, plans, trip mode, flights, offers, admin. Runs database migrations on start. |
+| `worker` | Scheduled jobs: trip watchdog (2 min), Weekend Drop (Thu 5 PM Doha), fare alerts (8 AM), auto-discover (6 AM), places refresh (weekly), data cleanup (daily). |
+| `admin` | Admin panel (Next.js). |
+| `caddy` | HTTPS with free Let's Encrypt certificates, renewed automatically. |
+| `backup` | Daily `pg_dump` into `./backups`, keeps 14 days. Copy these off the server sometimes. |
+
+## 1. VPS
+
+- Ubuntu 22.04 or 24.04, **2 GB RAM minimum** (4 GB recommended), 20 GB disk.
+- A domain. Make two DNS **A records** pointing to the VPS IP, for example `api.yourdomain.com` and `admin.yourdomain.com`.
+- Open ports 80 and 443 only (and SSH). Example with ufw:
+  ```bash
+  sudo ufw allow OpenSSH && sudo ufw allow 80 && sudo ufw allow 443 && sudo ufw enable
+  ```
+- Install Docker: https://docs.docker.com/engine/install/ubuntu/
+
+## 2. Keys
+
+| Key | Where | Notes |
 |---|---|---|
-| `GOOGLE_MAPS_API_KEY` (server) | Places API (New), Routes API, Weather API | API restriction to those 3; no app restriction (used from Supabase servers) |
-| `GEMINI_API_KEY` | Gemini API (Google AI Studio) | Gemini API only |
+| `GEMINI_API_KEY` | Google AI Studio | Wayla's brain. Free tier works; Google Search grounding needs billing. If your key has no Search quota set `GEMINI_SEARCH=off`. |
+| `GOOGLE_MAPS_API_KEY` | Google Cloud: enable Places API (New), Routes API, Weather API | Restrict the key to those 3 APIs and to your VPS IP. Set a budget alert. |
+| `TRAVELPAYOUTS_TOKEN` + `TRAVELPAYOUTS_MARKER` | Travelpayouts (free), Aviasales program | Flights home and fare alerts. |
 
-Set a **budget alert** in Google Cloud Billing (for example QAR 50) so nothing surprises you. See [API_SOURCES.md](API_SOURCES.md) for free caps.
+## 3. Start everything
 
-## 2. Flights (free)
-Join **Travelpayouts** (free) and connect the **Aviasales** program. Copy your API token and marker.
-
-## 3. Supabase
-1. Create a project (region close to Qatar, e.g. Middle East / Mumbai / Frankfurt).
-2. Install the Supabase CLI, then from the repo root:
-   ```bash
-   supabase link --project-ref <ref>
-   supabase db push                       # runs all migrations (schema, RLS, cron, areas)
-   ```
-3. Vault secrets for cron (SQL editor):
-   ```sql
-   select vault.create_secret('https://<ref>.supabase.co', 'project_url');
-   select vault.create_secret('<long random string>', 'cron_secret');
-   ```
-4. Function secrets:
-   ```bash
-   supabase secrets set GEMINI_API_KEY=... GOOGLE_MAPS_API_KEY=... TRAVELPAYOUTS_TOKEN=... TRAVELPAYOUTS_MARKER=... CRON_SECRET=<same as vault> \
-     GEMINI_MODEL=gemini-3.5-flash GEMINI_IMAGE_MODEL=gemini-3.1-flash-image MAX_CHAT_PER_HOUR=40
-   supabase functions deploy
-   ```
-   Model ids change often: check https://ai.google.dev/gemini-api/docs/models and update `GEMINI_MODEL` without a new app release.
-5. Auth: enable **Anonymous sign-ins** and Email. Turn on CAPTCHA (Turnstile) for anonymous sign-ins to stop abuse.
-
-## 4. Admin panel
 ```bash
-cd apps/admin && cp .env.example .env.local   # Supabase URL + anon key
-npm install && npm run build && npm start      # or deploy to Vercel
+git clone https://github.com/nihal8547/Travel-Campanian.git && cd Travel-Campanian
+cp .env.example .env
+nano .env        # domains, keys; make POSTGRES_PASSWORD and JWT_SECRET with: openssl rand -hex 32
+docker compose up -d --build
+docker compose ps                    # all "Up", api "healthy"
+curl https://api.yourdomain.com/health
 ```
-Sign up with your email, then in SQL: `insert into admins (user_id) values ('<your user id>');`
-Then **Places → Seed Qatar basics**, and **Dashboard → Auto-discover → Run now**. Approve drafts.
 
-## 5. Mobile app and Play Store
+Create your admin login (12+ character password):
 ```bash
-cd apps/mobile
-cp .env.example .env            # Supabase URL + anon key (public, protected by RLS)
-npx eas-cli@latest login
-npx eas-cli@latest init          # writes extra.eas.projectId into app.json (needed for push)
-npx eas-cli@latest build -p android --profile preview      # APK to test on your phone
-npx eas-cli@latest build -p android --profile production   # .aab for Play
-npx eas-cli@latest submit -p android --profile production  # uploads to Internal testing as draft
+docker compose exec api npm run create-admin -- you@example.com 'your-long-password'
 ```
-Push on Android needs FCM: create a Firebase project, add the Android app `qa.wayla.app`, upload the FCM V1 service account key in EAS (`eas credentials`).
+Open `https://admin.yourdomain.com`, sign in, then **Places → Seed Qatar basics** and **Dashboard → Auto-discover → Run now**. Approve the drafts.
+
+## 4. Update to a new version
+
+```bash
+git pull && docker compose up -d --build     # migrations run automatically
+```
+
+## 5. Restore a backup
+
+```bash
+docker compose exec -T db pg_restore -U wayla -d wayla --clean --if-exists < backups/wayla-YYYY-MM-DD.dump
+```
+
+## 6. Mobile app
+
+1. Put your API address in `apps/mobile/app.json` → `expo.extra.apiUrl` (for example `https://api.yourdomain.com`). It must be **https**.
+2. Bump `expo.version` and `expo.android.versionCode`, push to GitHub.
+3. Build on Expo (EAS): `preview` profile = APK to test, `production` = .aab for Play.
+
+### Push notifications (one-time)
+Android only delivers push through Google's FCM service; every Android app works this way. We do **not** use the Firebase SDK, Firebase login or Firebase database. You only need an FCM key once:
+1. In the Firebase console create a project and add an Android app with package `qa.wayla.app`. Download `google-services.json`, put it in `apps/mobile/`, and add `"googleServicesFile": "./google-services.json"` under `expo.android` in `app.json`.
+2. In Firebase: Project settings → Service accounts → generate a key. Upload it in expo.dev → project → Credentials → Android → FCM V1.
+
+Without this step the app still works and every notification appears in the in-app **Notifications inbox**; only the phone pop-up is missing.
 
 Before Production: complete everything in [PLAY_STORE_COMPLIANCE.md](PLAY_STORE_COMPLIANCE.md).
 
-## 6. Host the privacy policy and delete-account page
+## 7. Privacy policy and delete-account page
 Turn on GitHub Pages for this repo (Settings → Pages → `main` / `/docs`). The app links to `/privacy` and `/delete-account`.
+
+## Security notes
+- The database has no public port. Only the API container reaches it.
+- Passwords are stored as scrypt hashes. Login tokens expire after 15 minutes; refresh tokens rotate on every use and a reused token signs the user out everywhere.
+- Logins are rate limited per IP and per email.
+- Keep the VPS updated: `sudo apt update && sudo apt upgrade` monthly.

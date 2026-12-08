@@ -1,7 +1,6 @@
 import React, { useEffect, useState } from 'react';
 import { Alert, Text, View } from 'react-native';
 import { router, useLocalSearchParams } from 'expo-router';
-import { supabase } from '@/lib/supabase';
 import { api, type Check } from '@/lib/api';
 import { t } from '@/lib/i18n';
 import { C, F } from '@/lib/theme';
@@ -17,10 +16,10 @@ export default function PlanDetail() {
   const [stops, setStops] = useState<Row[]>([]);
   const [busy, setBusy] = useState(false);
   const load = async () => {
-    const { data } = await supabase.from('plans').select('title,status,plan_date,verify_rounds').eq('id', id).single();
-    setPlan(data);
-    const { data: st } = await supabase.from('plan_stops').select('seq,name,planned_start,planned_end,checks').eq('plan_id', id).order('seq');
-    setStops((st as Row[]) ?? []);
+    const d = await api.planDetail(id).catch(() => null);
+    if (!d) return;
+    setPlan(d);
+    setStops(d.stops);
   };
   useEffect(() => { load(); }, [id]); // eslint-disable-line react-hooks/exhaustive-deps
   const act = async (a: 'approve' | 'reverify' | 'cancel') => {

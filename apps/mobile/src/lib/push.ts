@@ -1,7 +1,7 @@
 import * as Notifications from 'expo-notifications';
 import Constants from 'expo-constants';
 import { Platform } from 'react-native';
-import { supabase } from './supabase';
+import { api } from './api';
 
 Notifications.setNotificationHandler({
   handleNotification: async () => ({ shouldShowBanner: true, shouldShowList: true, shouldPlaySound: true, shouldSetBadge: false }),
@@ -21,9 +21,10 @@ export async function registerPush(): Promise<boolean> {
   if (!granted) return false;
   const projectId = (Constants.expoConfig?.extra as { eas?: { projectId?: string } } | undefined)?.eas?.projectId;
   if (!projectId) return false;
-  const { data: token } = await Notifications.getExpoPushTokenAsync({ projectId });
-  const { data: s } = await supabase.auth.getSession();
-  if (!s.session) return false;
-  await supabase.from('push_tokens').upsert({ user_id: s.session.user.id, token, platform: Platform.OS === 'ios' ? 'ios' : 'android', updated_at: new Date().toISOString() });
+  // Android delivery needs the FCM key uploaded once in the Expo dashboard. If it is missing this fails;
+  // notifications still reach the in-app inbox on our server.
+  let token: string;
+  try { token = (await Notifications.getExpoPushTokenAsync({ projectId })).data; } catch { return false; }
+  await api.pushToken(token, Platform.OS === 'ios' ? 'ios' : 'android');
   return true;
 }

@@ -1,7 +1,6 @@
 import React, { useEffect, useState } from 'react';
 import { ActivityIndicator, Linking, Pressable, Text, View } from 'react-native';
 import { useLocalSearchParams, router } from 'expo-router';
-import { supabase } from '@/lib/supabase';
 import { api } from '@/lib/api';
 import { t } from '@/lib/i18n';
 import { C, F } from '@/lib/theme';
@@ -23,8 +22,7 @@ export default function Explore() {
     if (tab === 'events') {
       const from = new Date(Date.now() - 6 * 3600e3).toISOString();
       const to = new Date(Date.now() + 14 * 864e5).toISOString();
-      supabase.from('events').select('id,title_en,category,venue_name,starts_at,is_free,price_min_qar,ticket_url,nearest_metro,source_name').gte('starts_at', from).lte('starts_at', to).order('starts_at').limit(40)
-        .then(({ data }) => setEvents((data as Ev[]) ?? []));
+      api.events(from, to).then((d) => setEvents(d as Ev[])).catch(() => setEvents([]));
     } else {
       setOffers(null);
       api.offers(undefined, undefined, web).then(setOffers).catch(() => setOffers({ verified: [], web: [], webLabel: '', searchSuggestionsHtml: null }));

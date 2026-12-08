@@ -3,15 +3,26 @@ on: [push, pull_request]
 jobs:
   check:
     runs-on: ubuntu-latest
+    services:
+      db:
+        image: postgis/postgis:17-3.5-alpine
+        env: { POSTGRES_USER: wayla, POSTGRES_PASSWORD: wayla, POSTGRES_DB: wayla }
+        ports: ["5432:5432"]
+        options: --health-cmd "pg_isready -U wayla" --health-interval 5s --health-retries 10
+    env:
+      DATABASE_URL: postgres://wayla:wayla@localhost:5432/wayla
+      JWT_SECRET: ci-only-secret-ci-only-secret-ci-only-secret
     steps:
       - uses: actions/checkout@v4
       - uses: actions/setup-node@v4
-        with: { node-version: 22 }
-      - name: Backend unit tests + typecheck
+        with: { node-version: 24 }
+      - name: Backend tests, typecheck, migrations
+        working-directory: backend
         run: |
           npm ci
           npm test
-          npm run typecheck:backend
+          npm run typecheck
+          npm run migrate
       - name: Mobile typecheck
         working-directory: apps/mobile
         run: |

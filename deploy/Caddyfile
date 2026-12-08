@@ -1,0 +1,10 @@
+# Caddy gets and renews free HTTPS certificates (Let's Encrypt) automatically.
+{$API_DOMAIN} {
+	encode zstd gzip
+	reverse_proxy api:8080
+}
+
+{$ADMIN_DOMAIN} {
+	encode zstd gzip
+	reverse_proxy admin:3001
+}
