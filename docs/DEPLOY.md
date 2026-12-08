@@ -62,7 +62,7 @@ docker compose exec -T db pg_restore -U wayla -d wayla --clean --if-exists < bac
 
 ## 6. Mobile app
 
-1. Put your API address in `apps/mobile/app.json` → `expo.extra.apiUrl` (for example `https://api.yourdomain.com`). It must be **https**.
+1. Put your API address in `apps/mobile/app.json` → `expo.extra.apiUrl` (now `https://api.nihalbabu.in`). It must be **https**.
 2. Bump `expo.version` and `expo.android.versionCode`, push to GitHub.
 3. Build on Expo (EAS): `preview` profile = APK to test, `production` = .aab for Play.
 
