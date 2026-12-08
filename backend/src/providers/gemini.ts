@@ -28,6 +28,21 @@ type GroqMessage =
   | { role: 'assistant'; content: string | null; tool_calls?: { id: string; type: 'function'; function: { name: string; arguments: string } }[] }
   | { role: 'tool'; tool_call_id: string; content: string };
 
+const TOOL_RESULT_MAX = Number(process.env.GROQ_TOOL_RESULT_MAX_CHARS || 3500);
+const clip = (s: string, n: number) => (s.length > n ? `${s.slice(0, n)}…(trimmed)` : s);
+const sleep = (ms: number) => new Promise((r) => setTimeout(r, ms));
+/** Main model first, then fallbacks (GROQ_FALLBACK_MODELS, comma separated). */
+export function groqModels(): string[] {
+  const main = process.env.GROQ_MODEL || 'openai/gpt-oss-120b';
+  const fb = (process.env.GROQ_FALLBACK_MODELS ?? 'openai/gpt-oss-20b,qwen/qwen3.8-27b').split(',').map((x) => x.trim()).filter(Boolean);
+  return [main, ...fb.filter((m) => m !== main)];
+}
+function retryAfterMs(res: Response): number {
+  const h = res.headers.get('retry-after');
+  const n = h ? Number(h) : NaN;
+  return Number.isFinite(n) ? Math.max(500, n * 1000) : 3000;
+}
+
 async function generateWithGroq(opts: {
   model?: string;
   system?: string;
@@ -43,7 +58,7 @@ async function generateWithGroq(opts: {
       const toolResponses = c.parts.filter((p): p is { functionResponse: { name: string; response: Record<string, unknown>; id?: string } } => 'functionResponse' in p);
       if (toolResponses.length) {
         for (const tr of toolResponses) {
-          messages.push({ role: 'tool', tool_call_id: tr.functionResponse.id ?? tr.functionResponse.name, content: JSON.stringify(tr.functionResponse.response) });
+          messages.push({ role: 'tool', tool_call_id: tr.functionResponse.id ?? tr.functionResponse.name, content: clip(JSON.stringify(tr.functionResponse.response), TOOL_RESULT_MAX) });
         }
       } else {
         const text = c.parts.filter((p): p is { text: string } => 'text' in p).map((p) => p.text).join('\n');
@@ -69,9 +84,9 @@ async function generateWithGroq(opts: {
   }
 
   const body: Record<string, unknown> = {
-    model: process.env.GROQ_MODEL || 'openai/gpt-oss-120b',
     messages,
     temperature: opts.temperature ?? 0.6,
+    max_completion_tokens: Number(process.env.GROQ_MAX_OUTPUT_TOKENS || 1200),
     ...(opts.json ? { response_format: { type: 'json_object' } } : {}),
   };
   if (opts.functions?.length) {
@@ -81,14 +96,27 @@ async function generateWithGroq(opts: {
     }));
   }
 
-  const post = () => fetch(`${GROQ_BASE}/chat/completions`, {
+  // Free tier = 8,000 tokens/minute PER MODEL. On 429 we move to the next model (each has its own limit),
+  // and only wait when the last one is also busy and Groq says it frees up within a few seconds.
+  const models = groqModels();
+  const post = (model: string) => fetch(`${GROQ_BASE}/chat/completions`, {
     method: 'POST',
     headers: { 'Content-Type': 'application/json', Authorization: `Bearer ${env('GROQ_API_KEY')}` },
-    body: JSON.stringify(body),
+    // gpt-oss: low reasoning effort keeps hidden "thinking" tokens (which count toward the limit) small
+    body: JSON.stringify({ ...body, model, ...(model.startsWith('openai/gpt-oss') ? { reasoning_effort: process.env.GROQ_REASONING_EFFORT || 'low' } : {}) }),
   });
-  let res = await post();
-  if (res.status === 503) { await new Promise((r) => setTimeout(r, 1200)); res = await post(); }
-  if (!res.ok) throw new Error(`groq ${res.status} ${(await res.text()).slice(0, 200)}`);
+  let res: Response | undefined;
+  let last429 = '';
+  for (let i = 0; i < models.length; i++) {
+    res = await post(models[i]);
+    if (res.status === 503) { await sleep(1200); res = await post(models[i]); }
+    if (res.status !== 429) break;
+    const wait = retryAfterMs(res);
+    last429 = (await res.text().catch(() => '')).slice(0, 200);
+    if (i === models.length - 1 && wait <= 6000) { await sleep(wait); res = await post(models[i]); }
+  }
+  if (!res!.ok) throw new Error(`groq ${res!.status} ${res!.bodyUsed ? last429 : (await res!.text()).slice(0, 200)}`);
+  res = res!;
   const r = (await res.json()) as {
     choices?: { message?: { content?: string | null; tool_calls?: { id: string; function: { name: string; arguments: string } }[] } }[];
   };

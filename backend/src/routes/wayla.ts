@@ -43,8 +43,8 @@ export async function waylaRoutes(app: FastifyInstance) {
     if (sessionId) { const [s] = await sql`select id from chat_sessions where id = ${sessionId} and user_id = ${user.id}`; if (!s) sessionId = undefined; }
     if (!sessionId) sessionId = (await sql`insert into chat_sessions (user_id) values (${user.id}) returning id`)[0].id as string;
 
-    const history = await sql`select role, text from chat_messages where session_id = ${sessionId} order by created_at desc limit 12`;
-    const contents: Content[] = [...history].reverse().map((m) => ({ role: m.role === 'user' ? 'user' : 'model', parts: [{ text: m.text as string }] }));
+    const history = await sql`select role, text from chat_messages where session_id = ${sessionId} order by created_at desc limit ${Number(process.env.CHAT_HISTORY_MESSAGES || 8)}`;
+    const contents: Content[] = [...history].reverse().map((m) => ({ role: m.role === 'user' ? 'user' : 'model', parts: [{ text: (m.text as string).slice(0, 600) }] }));
     contents.push({ role: 'user', parts: [{ text: message }] });
 
     const loc = body.location;
