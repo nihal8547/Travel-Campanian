@@ -71,6 +71,7 @@ export default function Trip() {
           <H>{t('noTrip')}</H>
           <P sub style={{ textAlign: 'center' }}>{t('noTripSub')}</P>
           <Btn title={t('planWeekend')} onPress={() => router.push({ pathname: '/wayla', params: { q: 'Help me plan this weekend' } })} />
+          <Btn title="My plans and history" kind="ghost" icon="clock" onPress={() => router.push('/history')} />
         </Card>
       </Screen>
     );

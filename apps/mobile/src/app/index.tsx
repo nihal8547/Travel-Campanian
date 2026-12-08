@@ -187,7 +187,7 @@ export default function Home() {
           </ScrollView>
         </Section>
 
-        <Section title="Quick start">
+        <Section title="Quick start" action="My plans" onAction={() => router.push('/history')}>
           <View style={{ flexDirection: 'row', flexWrap: 'wrap', gap: 10 }}>
             {TILES.map((x) => (
               <Pressable key={x.icon} onPress={x.go} accessibilityRole="button" accessibilityLabel={x.title()}

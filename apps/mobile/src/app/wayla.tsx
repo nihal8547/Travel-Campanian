@@ -20,7 +20,7 @@ import { Typing } from '@/components/Typing';
 type Msg = { id: string; who: 'user' | 'bot'; text: string; reply?: Reply; messageId?: string; login?: boolean };
 
 export default function Wayla() {
-  const { q } = useLocalSearchParams<{ q?: string }>();
+  const { q, session: openSession } = useLocalSearchParams<{ q?: string; session?: string }>();
   const { profile, update } = useSession();
   const [msgs, setMsgs] = useState<Msg[]>([]);
   const [draft, setDraft] = useState('');
@@ -59,7 +59,18 @@ export default function Wayla() {
     } finally { setBusy(false); }
   }, [busy]);
 
-  useEffect(() => { if (q && consented && !msgs.length) send(String(q)); }, [q, consented]); // eslint-disable-line react-hooks/exhaustive-deps
+  useEffect(() => { if (q && consented && !msgs.length && !openSession) send(String(q)); }, [q, consented]); // eslint-disable-line react-hooks/exhaustive-deps
+
+  // Reopen a past chat from History
+  useEffect(() => {
+    if (!openSession || !consented) return;
+    session.current = String(openSession);
+    api.chatDetail(String(openSession)).then((d) => setMsgs(d.messages.map((m) => m.role === 'user'
+      ? { id: `u${m.id}`, who: 'user' as const, text: m.text }
+      : { id: `b${m.id}`, who: 'bot' as const, text: m.text, messageId: m.id, reply: m.payload?.cards ? { ...(m.payload as Reply), suggestions: [] } : undefined }))).catch(() => {});
+  }, [openSession, consented]);
+
+  const newChat = () => { session.current = undefined; setMsgs([]); router.setParams({ session: undefined, q: undefined } as never); };
 
   const toggleMic = async () => {
     if (rec) {
@@ -137,6 +148,14 @@ export default function Wayla() {
           <Text style={{ fontWeight: '700', fontSize: F.h3 }}>Wayla</Text>
           <Text style={{ fontSize: F.tiny, color: C.good }}>● live checks on</Text>
         </View>
+        <Pressable onPress={() => router.push({ pathname: '/history', params: { tab: 'chats' } })} hitSlop={8} accessibilityRole="button" accessibilityLabel="History"
+          style={{ width: 40, height: 40, borderRadius: 20, alignItems: 'center', justifyContent: 'center', backgroundColor: C.brandSoft }}>
+          <Icon name="clock" size={19} color={C.brand} />
+        </Pressable>
+        <Pressable onPress={newChat} hitSlop={8} accessibilityRole="button" accessibilityLabel="New chat"
+          style={{ width: 40, height: 40, borderRadius: 20, alignItems: 'center', justifyContent: 'center', backgroundColor: C.brandSoft }}>
+          <Text style={{ color: C.brand, fontSize: 22, lineHeight: 24, fontWeight: '600' }}>+</Text>
+        </Pressable>
       </View>
       <KeyboardAvoidingView style={{ flex: 1 }} behavior="padding" keyboardVerticalOffset={0}>
         <FlatList ref={list} data={msgs} keyExtractor={(m) => m.id} contentContainerStyle={{ padding: 16, gap: 12, paddingBottom: 16 }}

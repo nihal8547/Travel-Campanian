@@ -6,6 +6,8 @@ import { verifyPlan, summaryChecks } from '../planner/verify.ts';
 import { decodePolyline, inQatar, thin, distanceM } from '../planner/geo.ts';
 import { dohaClock, dohaToIso } from '../planner/time.ts';
 import { sql } from '../db.ts';
+import { tavilySearch } from '../providers/websearch.ts';
+import { cached, rateLimit } from '../http.ts';
 import { stopToRow } from '../tripdb.ts';
 
 export type Card =
@@ -14,7 +16,7 @@ export type Card =
   | { type: 'map'; from: string; to: string; minutes: number; km: number; traffic: string; points: LatLng[] }
   | { type: 'plan'; planId: string; title: string; status: string; stops: { name: string; time: string; checks: Check[] }[]; summary: Check[]; fixes: string[]; issues: string[]; rounds: number };
 
-export interface ToolCtx { userId: string; lang: string; location?: LatLng; cards: Card[]; liveChecks: number }
+export interface ToolCtx { userId: string; lang: string; location?: LatLng; cards: Card[]; liveChecks: number; sources?: { title: string; uri: string }[] }
 
 const num = (v: unknown, d?: number) => (typeof v === 'number' ? v : typeof v === 'string' && v !== '' && !Number.isNaN(Number(v)) ? Number(v) : d);
 const str = (v: unknown, d = '') => (typeof v === 'string' ? v : d);
@@ -23,6 +25,7 @@ export { DECLS } from './decls.ts';
 
 export async function runTool(name: string, args: Record<string, unknown>, ctx: ToolCtx): Promise<Record<string, unknown>> {
   switch (name) {
+    case 'web_search': return webSearch(args, ctx);
     case 'search_places': return searchPlaces(args, ctx);
     case 'get_weather': return getWeather(args, ctx);
     case 'get_route': return getRoute(args, ctx);
@@ -185,4 +188,22 @@ async function makePlan(a: Record<string, unknown>, ctx: ToolCtx) {
   ctx.cards.push({ type: 'plan', planId: plan.id, title: draft.title, status: report.ok ? 'verified' : 'needs_review', rounds: report.rounds,
     stops: report.stops.map((s) => ({ name: s.name, time: dohaClock(s.plannedStart), checks: s.checks })), summary: summaryChecks(report, draft.budgetQarPp), fixes: report.fixes, issues: report.issues.map((i) => i.message) });
   return { plan_id: plan.id, verified: report.ok, rounds: report.rounds, fixes: report.fixes, issues: report.issues.map((i) => i.message), stops: report.stops.map((s) => ({ name: s.name, start: dohaClock(s.plannedStart), end: dohaClock(s.plannedEnd), leave_by: s.leaveBy ? dohaClock(s.leaveBy) : undefined })), total_cost_qar_pp: report.totals.costQarPp, note: 'Tell the user it is checked and ask them to review and approve it in the card.' };
+}
+
+// Live web search inside chat (Tavily). Cached 6 h per query and limited per user to stay inside the free tier.
+async function webSearch(args: Record<string, unknown>, ctx: ToolCtx) {
+  if (!process.env.TAVILY_API_KEY) return { error: 'web_search_off', hint: 'Web search is not set up; answer from our tools or say you cannot check online right now.' };
+  const query = str(args.query).trim().slice(0, 200);
+  if (!query) return { error: 'empty_query' };
+  const recent = ['day', 'week', 'month'].includes(str(args.recent)) ? (str(args.recent) as 'day' | 'week' | 'month') : undefined;
+  const topic = args.news === true ? 'news' as const : 'general' as const;
+  try { await rateLimit(ctx.userId, 'websearch', 3600, Number(process.env.WEB_SEARCH_PER_HOUR || 15)); } catch { return { error: 'search_limit', hint: 'Too many web searches this hour; answer with what you have.' }; }
+  const results = await cached(`tavily:${topic}:${recent ?? ''}:${query.toLowerCase()}`, 6 * 3600, () => tavilySearch(query, { topic, timeRange: recent, max: 6 }));
+  ctx.liveChecks++;
+  ctx.sources ??= [];
+  for (const r of results.slice(0, 4)) if (!ctx.sources.some((x) => x.uri === r.url)) ctx.sources.push({ title: r.title || new URL(r.url).hostname, uri: r.url });
+  return {
+    results: results.map((r) => ({ title: r.title, url: r.url, published: r.published, snippet: r.content.slice(0, 500) })),
+    note: 'These are from the web. Use only facts that appear here, say "from the web", and do not invent links. The app shows these links as sources.',
+  };
 }

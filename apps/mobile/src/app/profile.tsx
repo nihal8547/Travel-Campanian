@@ -57,6 +57,7 @@ export default function Profile() {
         <Text style={{ fontWeight: '700' }}>Account</Text>
         <P sub small>{profile.is_anonymous ? 'Guest account on this phone. Add an email to keep your plans if you change phones.' : `Signed in as ${profile.email}`}</P>
         <Row icon="user" label={profile.is_anonymous ? 'Add email / Sign in' : 'Account and password'} onPress={() => router.push('/account')} />
+        <Row icon="route" label="My plans and chats" onPress={() => router.push('/history')} />
         <Row icon="bell" label="Notifications inbox" onPress={() => router.push('/inbox')} />
       </Card>
       <Card>

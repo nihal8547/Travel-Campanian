@@ -9,7 +9,9 @@ Fixes and polish from the 1.1.0 phone test.
 - Wayla replies are short: one line plus up to 4 icon bullets, names in bold. No more walls of text.
 - Wayla checks weather, traffic and best spots together and answers in one reply.
 - Guests get 2 free Wayla questions, then sign in / sign up (checked on the server too; `GUEST_FREE_CHATS`).
-- New blue theme and app icon; redesigned Home (hero card, quick-start grid, offers, "Try asking" ideas).
+- New blue theme and app icon; redesigned Home: location bar, notifications bell, mood row (Beach, Food, Culture…), quick-start grid, events this week, running-trip banner, "Try asking" ideas.
+- History: "My plans" and past Wayla chats in one screen (Home, Trip, Profile and the clock button in chat). Tap to reopen; "+" starts a new chat.
+- Wayla can search the web live while answering (Tavily `web_search` tool, cached 6 h, 15 searches per user per hour) and shows the links as sources.
 
 ## 1.1.0 (versionCode 2) · 2026-12-08
 Backend moved to your own VPS. No Supabase, no Firebase.

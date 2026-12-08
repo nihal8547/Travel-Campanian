@@ -110,6 +110,37 @@ export async function meRoutes(app: FastifyInstance) {
       from events e where status = 'published' and starts_at >= ${from} and starts_at <= ${to} order by starts_at limit 40`;
   });
 
+  // History: the user's plans (newest first) with stop count and first stops
+  app.get('/plans', async (req) => {
+    const u = await requireUser(req);
+    return sql`select p.id, p.title, p.status, p.plan_date, p.created_at,
+        (select count(*)::int from plan_stops s where s.plan_id = p.id) as stop_count,
+        (select coalesce(array_agg(name order by seq), '{}') from (select name, seq from plan_stops s where s.plan_id = p.id order by seq limit 3) x) as first_stops
+      from plans p where p.user_id = ${u.id} and p.status <> 'cancelled' order by p.created_at desc limit 50`;
+  });
+
+  // History: past Wayla chats, titled by their first question
+  app.get('/chats', async (req) => {
+    const u = await requireUser(req);
+    return sql`select s.id, s.created_at,
+        (select text from chat_messages m where m.session_id = s.id and m.role = 'user' order by created_at limit 1) as title,
+        (select max(created_at) from chat_messages m where m.session_id = s.id) as last_at,
+        (select count(*)::int from chat_messages m where m.session_id = s.id) as message_count
+      from chat_sessions s where s.user_id = ${u.id}
+        and exists (select 1 from chat_messages m where m.session_id = s.id)
+      order by last_at desc nulls last limit 50`;
+  });
+
+  app.get('/chats/:id', async (req) => {
+    const u = await requireUser(req);
+    const id = (req.params as { id: string }).id;
+    if (!isUuid(id)) throw new HttpError(404, 'chat_not_found');
+    const [s] = await sql`select id from chat_sessions where id = ${id} and user_id = ${u.id}`;
+    if (!s) throw new HttpError(404, 'chat_not_found');
+    const messages = await sql`select id, role, text, payload, created_at from chat_messages where session_id = ${id} order by created_at limit 200`;
+    return { id, messages };
+  });
+
   app.get('/plans/:id', async (req) => {
     const u = await requireUser(req);
     const id = (req.params as { id: string }).id;

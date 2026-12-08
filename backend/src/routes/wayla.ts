@@ -10,6 +10,7 @@ import { splitSuggestions } from '../wayla/suggestions.ts';
 import { inQatar } from '../planner/geo.ts';
 
 const MAX_ROUNDS = 6;
+const TOOLS = DECLS.filter((d) => d.name !== 'web_search' || !!process.env.TAVILY_API_KEY);
 
 /** Guests (no email yet) get a few free questions, then must sign in. Checked here, not only in the app. */
 async function guestQuestionsLeft(userId: string): Promise<number | null> {
@@ -59,7 +60,7 @@ export async function waylaRoutes(app: FastifyInstance) {
     let steps = 0;
     let text = '';
     for (let round = 0; round < MAX_ROUNDS; round++) {
-      const r = await generate({ system, contents, functions: DECLS, googleSearch: true });
+      const r = await generate({ system, contents, functions: TOOLS, googleSearch: !process.env.GROQ_API_KEY });
       if (r.blocked) { text = "I can't help with that one, but I'd love to help plan something fun in Qatar! 😊"; break; }
       if (r.grounding.searchSuggestionsHtml) grounding.searchSuggestionsHtml = r.grounding.searchSuggestionsHtml;
       for (const s of r.grounding.sources) if (!grounding.sources.some((x) => x.uri === s.uri)) grounding.sources.push(s);
@@ -79,6 +80,7 @@ export async function waylaRoutes(app: FastifyInstance) {
     const split = splitSuggestions(text);
     text = split.text || text;
 
+    for (const x of ctx.sources ?? []) if (!grounding.sources.some((y) => y.uri === x.uri)) grounding.sources.push(x);
     const seen = new Set<string>();
     const cards = ctx.cards.filter((c) => { const k = JSON.stringify(c); if (seen.has(k)) return false; seen.add(k); return true; });
     const reply = {
