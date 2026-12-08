@@ -1,7 +1,7 @@
 {
   "expo": {
     "name": "Wayla",
-    "slug": "wayla",
+    "slug": "travel-app-",
     "version": "1.0.0",
     "orientation": "portrait",
     "icon": "./assets/images/icon.png",
@@ -41,7 +41,8 @@
         "android.permission.READ_CALL_LOG",
         "android.permission.READ_EXTERNAL_STORAGE",
         "android.permission.WRITE_EXTERNAL_STORAGE",
-        "android.permission.SYSTEM_ALERT_WINDOW"
+        "android.permission.SYSTEM_ALERT_WINDOW",
+        "android.permission.FOREGROUND_SERVICE_MEDIA_PLAYBACK"
       ],
       "predictiveBackGestureEnabled": true
     },
@@ -73,7 +74,9 @@
       [
         "expo-audio",
         {
-          "microphonePermission": "Wayla uses the microphone only when you tap the mic to speak your question."
+          "microphonePermission": "Wayla uses the microphone only when you tap the mic to speak your question.",
+          "enableBackgroundPlayback": false,
+          "enableBackgroundRecording": false
         }
       ],
       "expo-localization"
@@ -88,6 +91,7 @@
     "experiments": {
       "typedRoutes": true,
       "reactCompiler": true
-    }
+    },
+    "owner": "nihalbabu"
   }
 }
