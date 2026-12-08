@@ -1,0 +1,93 @@
+{
+  "expo": {
+    "name": "Wayla",
+    "slug": "wayla",
+    "version": "1.0.0",
+    "orientation": "portrait",
+    "icon": "./assets/images/icon.png",
+    "scheme": "wayla",
+    "userInterfaceStyle": "light",
+    "description": "Wayla: your Gen-Z buddy for weekends in Qatar. Plan with live weather, traffic and reviews, find events, offers and flights home.",
+    "primaryColor": "#7A1131",
+    "ios": {
+      "bundleIdentifier": "qa.wayla.app",
+      "buildNumber": "1",
+      "supportsTablet": false,
+      "infoPlist": {
+        "NSLocationWhenInUseUsageDescription": "Wayla uses your location to show places near you, check traffic, and mark trip stops as covered while a trip you started is running.",
+        "NSMicrophoneUsageDescription": "Wayla uses the microphone only when you tap the mic to speak your question.",
+        "ITSAppUsesNonExemptEncryption": false
+      }
+    },
+    "android": {
+      "package": "qa.wayla.app",
+      "versionCode": 1,
+      "adaptiveIcon": {
+        "backgroundColor": "#7A1131",
+        "foregroundImage": "./assets/images/android-icon-foreground.png",
+        "monochromeImage": "./assets/images/android-icon-monochrome.png"
+      },
+      "permissions": [
+        "ACCESS_COARSE_LOCATION",
+        "ACCESS_FINE_LOCATION",
+        "FOREGROUND_SERVICE",
+        "FOREGROUND_SERVICE_LOCATION",
+        "RECORD_AUDIO",
+        "POST_NOTIFICATIONS"
+      ],
+      "blockedPermissions": [
+        "android.permission.ACCESS_BACKGROUND_LOCATION",
+        "android.permission.READ_CONTACTS",
+        "android.permission.READ_CALL_LOG",
+        "android.permission.READ_EXTERNAL_STORAGE",
+        "android.permission.WRITE_EXTERNAL_STORAGE",
+        "android.permission.SYSTEM_ALERT_WINDOW"
+      ],
+      "predictiveBackGestureEnabled": true
+    },
+    "plugins": [
+      "expo-router",
+      [
+        "expo-splash-screen",
+        {
+          "backgroundColor": "#FAFAF8",
+          "image": "./assets/images/splash-icon.png",
+          "imageWidth": 120
+        }
+      ],
+      [
+        "expo-location",
+        {
+          "locationWhenInUsePermission": "Wayla uses your location to show places near you, check traffic, and mark trip stops as covered while a trip you started is running.",
+          "isAndroidBackgroundLocationEnabled": false,
+          "isAndroidForegroundServiceEnabled": true
+        }
+      ],
+      [
+        "expo-notifications",
+        {
+          "color": "#7A1131",
+          "icon": "./assets/images/android-icon-monochrome.png"
+        }
+      ],
+      [
+        "expo-audio",
+        {
+          "microphonePermission": "Wayla uses the microphone only when you tap the mic to speak your question."
+        }
+      ],
+      "expo-localization"
+    ],
+    "extra": {
+      "supabaseUrl": "",
+      "supabaseAnonKey": "",
+      "eas": {
+        "projectId": ""
+      }
+    },
+    "experiments": {
+      "typedRoutes": true,
+      "reactCompiler": true
+    }
+  }
+}

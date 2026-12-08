@@ -1,0 +1,33 @@
+project_id = "wayla"
+
+[api]
+port = 54321
+schemas = ["public"]
+max_rows = 1000
+
+[db]
+major_version = 17
+
+[auth]
+site_url = "http://localhost:3001"
+enable_anonymous_sign_ins = true
+jwt_expiry = 3600
+
+[auth.email]
+enable_signup = true
+enable_confirmations = true
+
+[storage]
+file_size_limit = "10MiB"
+
+# Cron-only and admin-only functions check their own secrets / admin role, so they skip JWT verification at the gateway.
+[functions.trip-watchdog]
+verify_jwt = false
+[functions.weekend-drop]
+verify_jwt = false
+[functions.fare-alerts]
+verify_jwt = false
+[functions.discover]
+verify_jwt = false
+[functions.places-sync]
+verify_jwt = false

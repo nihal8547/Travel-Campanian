@@ -1,0 +1,24 @@
+name: CI
+on: [push, pull_request]
+jobs:
+  check:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with: { node-version: 22 }
+      - name: Backend unit tests + typecheck
+        run: |
+          npm ci
+          npm test
+          npm run typecheck:backend
+      - name: Mobile typecheck
+        working-directory: apps/mobile
+        run: |
+          npm ci
+          npx tsc --noEmit
+      - name: Admin build
+        working-directory: apps/admin
+        run: |
+          npm ci
+          npx next build

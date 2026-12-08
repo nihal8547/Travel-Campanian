@@ -1,0 +1,12 @@
+# Changelog
+
+## 1.0.0 (versionCode 1) · 2026-12-08
+First build.
+- Wayla chat (text + voice) with live Google checks: places, ratings, hours, traffic, weather; Google Search with sources.
+- Plan builder with 3-round verification and user approval.
+- Trip mode: auto "Covered" stops, overstay / missed-leave detection, 2-3 re-plan options, undo, push reminders.
+- Events (verified + auto-discovered drafts), offers (verified first, web labelled), Weekend Drop push (opt-in, max 2/week).
+- Flights home (Aviasales partner fares, price-by-day strip) and fare alerts.
+- English, Arabic (RTL), Manglish. Clean minimal theme, one line-icon set.
+- Admin panel: Google Places import, approve drafts, reports, AI illustrations.
+- Privacy: AI consent before first chat, prominent location disclosure, in-app data export and account deletion, 90-day chat retention.

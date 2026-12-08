@@ -1,0 +1,3 @@
+title: Wayla
+theme: jekyll-theme-minimal
+exclude: [DEPLOY.md, API_SOURCES.md, PLAY_STORE_COMPLIANCE.md, DATA_SAFETY.md]

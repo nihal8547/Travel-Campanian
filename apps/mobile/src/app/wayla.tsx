@@ -1,0 +1,170 @@
+import React, { useCallback, useEffect, useRef, useState } from 'react';
+import { ActivityIndicator, Alert, FlatList, KeyboardAvoidingView, Linking, Platform, Pressable, Text, TextInput, View } from 'react-native';
+import { useLocalSearchParams, router } from 'expo-router';
+import { SafeAreaView } from 'react-native-safe-area-context';
+import { AudioModule, RecordingPresets, useAudioRecorder } from 'expo-audio';
+import { api, ApiError, type Card, type Reply } from '@/lib/api';
+import { useSession } from '@/lib/session';
+import { currentPos } from '@/lib/location';
+import { toBase64 } from '@/lib/base64';
+import { locale, t } from '@/lib/i18n';
+import { C, F } from '@/lib/theme';
+import { supabase } from '@/lib/supabase';
+import { Icon } from '@/components/Icon';
+import { Mascot } from '@/components/Mascot';
+import { ChecksCard, MiniMap, PlaceTiles, PlanCard } from '@/components/Cards';
+import { SearchSuggestions } from '@/components/SearchSuggestions';
+import { Btn, H, P } from '@/components/ui';
+
+type Msg = { id: string; who: 'user' | 'bot'; text: string; reply?: Reply; messageId?: string };
+
+export default function Wayla() {
+  const { q } = useLocalSearchParams<{ q?: string }>();
+  const { profile, update } = useSession();
+  const [msgs, setMsgs] = useState<Msg[]>([]);
+  const [draft, setDraft] = useState('');
+  const [busy, setBusy] = useState(false);
+  const [rec, setRec] = useState(false);
+  const [approving, setApproving] = useState<string>();
+  const session = useRef<string | undefined>(undefined);
+  const list = useRef<FlatList<Msg>>(null);
+  const recorder = useAudioRecorder(RecordingPresets.HIGH_QUALITY);
+  const consented = !!profile?.ai_consent_at;
+
+  const send = useCallback(async (text: string) => {
+    const m = text.trim();
+    if (!m || busy) return;
+    setDraft('');
+    setMsgs((x) => [...x, { id: `u${Date.now()}`, who: 'user', text: m }]);
+    setBusy(true);
+    try {
+      const pos = await currentPos();
+      const r = await api.chat({ sessionId: session.current, message: m, location: pos ? { lat: pos.lat, lng: pos.lng } : undefined, locale: locale() });
+      session.current = r.sessionId;
+      setMsgs((x) => [...x, { id: `b${Date.now()}`, who: 'bot', text: r.reply.text, reply: r.reply, messageId: r.messageId }]);
+    } catch (e) {
+      const code = e instanceof ApiError ? e.code : '';
+      setMsgs((x) => [...x, { id: `e${Date.now()}`, who: 'bot', text: code === 'rate_limited' ? 'Phew, lots of questions! Give me a few minutes 😊' : t('error') }]);
+    } finally { setBusy(false); }
+  }, [busy]);
+
+  useEffect(() => { if (q && consented && !msgs.length) send(String(q)); }, [q, consented]); // eslint-disable-line react-hooks/exhaustive-deps
+
+  const toggleMic = async () => {
+    if (rec) {
+      setRec(false);
+      await recorder.stop();
+      if (!recorder.uri) return;
+      setBusy(true);
+      try {
+        const buf = await (await fetch(recorder.uri)).arrayBuffer();
+        const { text } = await api.transcribe({ audioBase64: toBase64(buf), mimeType: Platform.OS === 'ios' ? 'audio/mp4' : 'audio/mp4', locale: locale() });
+        setBusy(false);
+        if (text) await send(text);
+      } catch { setBusy(false); Alert.alert(t('error')); }
+      return;
+    }
+    const p = await AudioModule.requestRecordingPermissionsAsync();
+    if (!p.granted) return;
+    await recorder.prepareToRecordAsync();
+    recorder.record();
+    setRec(true);
+  };
+
+  const approve = async (planId: string, status: string) => {
+    setApproving(planId);
+    try {
+      const r = await api.plan(status === 'verified' ? 'approve' : 'reverify', planId);
+      if (r.approved) router.push(`/plan/${planId}`);
+      else Alert.alert('Wayla', 'Something changed since the last check. I re-checked it, please review the plan again.');
+    } catch { Alert.alert(t('error')); } finally { setApproving(undefined); }
+  };
+
+  const report = (m: Msg) => {
+    Alert.alert(t('report'), 'What is wrong with this reply?', [
+      { text: 'Wrong info', onPress: () => doReport(m, 'wrong_info') },
+      { text: 'Offensive or unsafe', onPress: () => doReport(m, 'offensive') },
+      { text: t('cancel'), style: 'cancel' },
+    ]);
+  };
+  const doReport = async (m: Msg, reason: string) => {
+    const { data } = await supabase.auth.getSession();
+    await supabase.from('content_reports').insert({ user_id: data.session?.user.id, target_type: 'ai_reply', target_id: m.messageId ?? m.id, reason, details: m.text.slice(0, 1000) });
+    Alert.alert(t('reported'));
+  };
+
+  if (!consented) {
+    return (
+      <SafeAreaView style={{ flex: 1, backgroundColor: C.bg, padding: 22, gap: 16, justifyContent: 'center' }}>
+        <Mascot size={64} />
+        <H size="h1">{t('consentTitle')}</H>
+        <P sub>{t('consentBody')}</P>
+        <Pressable onPress={() => router.push('/privacy')}><Text style={{ color: C.maroon, fontWeight: '600' }}>{t('privacy')} ↗</Text></Pressable>
+        <Btn title={t('consentAgree')} onPress={() => update({ ai_consent_at: new Date().toISOString() })} />
+        <Btn title={t('consentLater')} kind="ghost" onPress={() => router.replace('/')} />
+      </SafeAreaView>
+    );
+  }
+
+  const renderCard = (c: Card, i: number) => {
+    if (c.type === 'checks') return <ChecksCard key={i} card={c} />;
+    if (c.type === 'places') return <PlaceTiles key={i} card={c} />;
+    if (c.type === 'map') return <MiniMap key={i} card={c} />;
+    return <PlanCard key={i} card={c} approving={approving === c.planId} onApprove={() => approve(c.planId, c.status)} />;
+  };
+
+  return (
+    <SafeAreaView style={{ flex: 1, backgroundColor: C.bg }} edges={['top']}>
+      <View style={{ flexDirection: 'row', alignItems: 'center', gap: 10, paddingHorizontal: 18, paddingVertical: 10, borderBottomWidth: 1, borderColor: C.line }}>
+        <Mascot size={34} />
+        <View style={{ flex: 1 }}>
+          <Text style={{ fontWeight: '700', fontSize: F.h3 }}>Wayla</Text>
+          <Text style={{ fontSize: F.tiny, color: C.good }}>● live checks on</Text>
+        </View>
+      </View>
+      <KeyboardAvoidingView style={{ flex: 1 }} behavior={Platform.OS === 'ios' ? 'padding' : undefined} keyboardVerticalOffset={0}>
+        <FlatList ref={list} data={msgs} keyExtractor={(m) => m.id} contentContainerStyle={{ padding: 16, gap: 12, paddingBottom: 170 }}
+          onContentSizeChange={() => list.current?.scrollToEnd({ animated: true })}
+          ListEmptyComponent={<View style={{ alignItems: 'center', gap: 10, marginTop: 60 }}><Mascot size={72} /><H>{t('meetWayla')}</H><P sub style={{ textAlign: 'center' }}>{t('meetSub')}</P></View>}
+          renderItem={({ item: m }) => m.who === 'user' ? (
+            <View style={{ alignSelf: 'flex-end', maxWidth: '85%', backgroundColor: C.maroon, borderRadius: 18, borderBottomRightRadius: 6, padding: 12 }}>
+              <Text style={{ color: '#fff', fontSize: F.body }}>{m.text}</Text>
+            </View>
+          ) : (
+            <View style={{ gap: 8 }}>
+              {m.reply ? <Text style={{ fontSize: F.tiny, color: C.faint }}>{t('steps')(m.reply.steps.thought, m.reply.steps.liveChecks)}</Text> : null}
+              <View style={{ alignSelf: 'flex-start', maxWidth: '92%', backgroundColor: C.card, borderWidth: 1, borderColor: C.line, borderRadius: 18, borderBottomLeftRadius: 6, padding: 12 }}>
+                <Text style={{ fontSize: F.body, color: C.text, lineHeight: 21 }}>{m.text}</Text>
+              </View>
+              {m.reply?.cards.map(renderCard)}
+              {m.reply?.sources.length ? (
+                <View style={{ gap: 4 }}>
+                  <Text style={{ fontSize: F.tiny, color: C.faint }}>{t('sources')}</Text>
+                  {m.reply.sources.map((s) => <Pressable key={s.uri} onPress={() => Linking.openURL(s.uri)}><Text numberOfLines={1} style={{ fontSize: F.small, color: C.maroon }}>{s.title} ↗</Text></Pressable>)}
+                </View>
+              ) : null}
+              {m.reply?.searchSuggestionsHtml ? <SearchSuggestions html={m.reply.searchSuggestionsHtml} /> : null}
+              {m.reply ? (
+                <View style={{ flexDirection: 'row', gap: 12, alignItems: 'center' }}>
+                  <Text style={{ fontSize: F.tiny, color: C.faint }}>{t('aiLabel')}</Text>
+                  <Pressable onPress={() => report(m)} hitSlop={10} accessibilityRole="button" accessibilityLabel={t('report')}><Icon name="flag" size={14} color={C.faint} /></Pressable>
+                </View>
+              ) : null}
+            </View>
+          )}
+          ListFooterComponent={busy ? <View style={{ flexDirection: 'row', gap: 8, alignItems: 'center' }}><ActivityIndicator color={C.maroon} /><Text style={{ color: C.sub }}>{t('thinking')}</Text></View> : undefined}
+        />
+        <View style={{ position: 'absolute', left: 12, right: 12, bottom: 92, flexDirection: 'row', alignItems: 'center', gap: 6, backgroundColor: C.card, borderRadius: 24, borderWidth: 1, borderColor: C.line2, paddingLeft: 16, paddingRight: 6, minHeight: 54 }}>
+          <TextInput value={draft} onChangeText={setDraft} placeholder={rec ? t('listening') : t('askWayla')} placeholderTextColor={C.faint} style={{ flex: 1, fontSize: F.body, color: C.text, paddingVertical: 10 }}
+            multiline maxLength={2000} onSubmitEditing={() => send(draft)} accessibilityLabel={t('askWayla')} />
+          <Pressable onPress={toggleMic} accessibilityRole="button" accessibilityLabel={t('speak')} style={{ width: 44, height: 44, borderRadius: 22, alignItems: 'center', justifyContent: 'center', backgroundColor: rec ? C.badBg : 'transparent' }}>
+            <Icon name="mic" color={rec ? C.bad : C.text} size={22} />
+          </Pressable>
+          <Pressable onPress={() => send(draft)} disabled={!draft.trim() || busy} accessibilityRole="button" accessibilityLabel={t('send')} style={{ width: 44, height: 44, borderRadius: 22, alignItems: 'center', justifyContent: 'center', backgroundColor: C.maroon, opacity: !draft.trim() || busy ? 0.5 : 1 }}>
+            <Icon name="send" color="#fff" size={20} />
+          </Pressable>
+        </View>
+      </KeyboardAvoidingView>
+    </SafeAreaView>
+  );
+}
