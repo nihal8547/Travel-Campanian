@@ -60,7 +60,22 @@ export async function waylaRoutes(app: FastifyInstance) {
     let steps = 0;
     let text = '';
     for (let round = 0; round < MAX_ROUNDS; round++) {
-      const r = await generate({ system, contents, functions: TOOLS, googleSearch: !process.env.GROQ_API_KEY });
+      let r: Awaited<ReturnType<typeof generate>>;
+      try {
+        r = await generate({ system, contents, functions: TOOLS, googleSearch: !process.env.GROQ_API_KEY });
+      } catch (e) {
+        // One bad tool call from the model (e.g. Groq "tool_use_failed") should not kill the chat:
+        // log it, then retry once with tools, then answer without tools.
+        req.log.error({ round, error: String(e).slice(0, 400) }, 'ai_call_failed');
+        if (!process.env.GROQ_API_KEY && !process.env.GEMINI_API_KEY) throw new HttpError(503, 'ai_not_configured', 'AI key missing on the server (GROQ_API_KEY)');
+        try { r = await generate({ system, contents, functions: TOOLS, googleSearch: false }); } catch (e2) {
+          req.log.error({ round, error: String(e2).slice(0, 400) }, 'ai_retry_failed');
+          try { r = await generate({ system: `${system}\n\nLive tools are unavailable for this reply: answer briefly from what you already know and say live checks are temporarily unavailable.`, contents }); } catch (e3) {
+            req.log.error({ error: String(e3).slice(0, 400) }, 'ai_unavailable');
+            throw new HttpError(503, 'ai_unavailable', String(e3).slice(0, 160));
+          }
+        }
+      }
       if (r.blocked) { text = "I can't help with that one, but I'd love to help plan something fun in Qatar! 😊"; break; }
       if (r.grounding.searchSuggestionsHtml) grounding.searchSuggestionsHtml = r.grounding.searchSuggestionsHtml;
       for (const s of r.grounding.sources) if (!grounding.sources.some((x) => x.uri === s.uri)) grounding.sources.push(s);
