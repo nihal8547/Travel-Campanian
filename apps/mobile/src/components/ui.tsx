@@ -25,7 +25,7 @@ export function P({ children, sub, small, style, numberOfLines }: { children: Re
 }
 
 export function Btn({ title, onPress, kind = 'primary', icon, loading, disabled, style }: { title: string; onPress: () => void; kind?: 'primary' | 'ghost' | 'soft' | 'danger'; icon?: string; loading?: boolean; disabled?: boolean; style?: ViewStyle }) {
-  const bg = kind === 'primary' ? C.maroon : kind === 'soft' ? C.plainBg : kind === 'danger' ? C.badBg : 'transparent';
+  const bg = kind === 'primary' ? C.brand : kind === 'soft' ? C.plainBg : kind === 'danger' ? C.badBg : 'transparent';
   const fg = kind === 'primary' ? '#fff' : kind === 'danger' ? C.bad : C.text;
   return (
     <Pressable accessibilityRole="button" accessibilityLabel={title} onPress={onPress} disabled={disabled || loading}
@@ -39,9 +39,9 @@ export function Btn({ title, onPress, kind = 'primary', icon, loading, disabled,
 export function Pill({ label, active, onPress, icon }: { label: string; active?: boolean; onPress?: () => void; icon?: string }) {
   return (
     <Pressable accessibilityRole="button" accessibilityState={{ selected: !!active }} onPress={onPress}
-      style={{ minHeight: 40, paddingHorizontal: 14, borderRadius: R.pill, borderWidth: 1, borderColor: active ? C.maroon : C.line2, backgroundColor: active ? '#F8EEF1' : C.card, flexDirection: 'row', alignItems: 'center', gap: 6 }}>
-      {icon ? <Icon name={icon} size={16} color={active ? C.maroon : C.sub} /> : null}
-      <Text style={{ color: active ? C.maroon : C.text, fontWeight: active ? '600' : '400', fontSize: F.small }}>{label}</Text>
+      style={{ minHeight: 40, paddingHorizontal: 14, borderRadius: R.pill, borderWidth: 1, borderColor: active ? C.brand : C.line2, backgroundColor: active ? '#EAF1FD' : C.card, flexDirection: 'row', alignItems: 'center', gap: 6 }}>
+      {icon ? <Icon name={icon} size={16} color={active ? C.brand : C.sub} /> : null}
+      <Text style={{ color: active ? C.brand : C.text, fontWeight: active ? '600' : '400', fontSize: F.small }}>{label}</Text>
     </Pressable>
   );
 }

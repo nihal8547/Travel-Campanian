@@ -23,7 +23,7 @@ export default function LocationScreen() {
   };
   return (
     <Screen bottomNav={false}>
-      <View style={{ alignItems: 'center', marginTop: 30 }}><IconDot name="pin" fg={C.maroon} bg="#F8EEF1" size={84} /></View>
+      <View style={{ alignItems: 'center', marginTop: 30 }}><IconDot name="pin" fg={C.brand} bg="#EAF1FD" size={84} /></View>
       <H size="h1">{t('locTitle')}</H>
       <P sub>{t('locBody')}</P>
       {!manual ? (

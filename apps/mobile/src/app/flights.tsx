@@ -34,7 +34,7 @@ export default function Flights() {
         <View style={[s.row, { flexWrap: 'wrap' }]}>{months().map((m) => <Pill key={m} label={m} active={m === month} onPress={() => setMonth(m)} />)}</View>
         <Btn title={t('search')} icon="plane" onPress={search} loading={busy} />
       </Card>
-      {busy ? <ActivityIndicator color={C.maroon} /> : null}
+      {busy ? <ActivityIndicator color={C.brand} /> : null}
       {res ? (
         <>
           {days.length ? (
@@ -48,7 +48,7 @@ export default function Flights() {
           ) : null}
           {res.fares.slice(0, 8).map((f, i) => (
             <Card key={i} style={{ flexDirection: 'row', alignItems: 'center', gap: 12 }}>
-              <IconDot name="plane" fg="#1F5FA8" bg="#E7F1FB" size={40} />
+              <IconDot name="plane" fg="#0F766E" bg="#E2F4F1" size={40} />
               <View style={{ flex: 1 }}>
                 <Text style={{ fontWeight: '700', fontSize: F.h3 }}>QAR {f.priceQar}</Text>
                 <P small sub>{f.airline} · {f.transfers ? `${f.transfers} stop` : 'direct'} · {new Date(f.departAt).toLocaleDateString('en-GB', { weekday: 'short', day: 'numeric', month: 'short' })}{f.durationMin ? ` · ${Math.floor(f.durationMin / 60)}h ${f.durationMin % 60}m` : ''}</P>

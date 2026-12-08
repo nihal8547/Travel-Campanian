@@ -1,7 +1,7 @@
 import React, { useCallback, useEffect, useRef, useState } from 'react';
-import { ActivityIndicator, Alert, FlatList, KeyboardAvoidingView, Linking, Platform, Pressable, Text, TextInput, View } from 'react-native';
+import { Alert, FlatList, Keyboard, KeyboardAvoidingView, Linking, Platform, Pressable, Text, TextInput, View } from 'react-native';
 import { useLocalSearchParams, router } from 'expo-router';
-import { SafeAreaView } from 'react-native-safe-area-context';
+import { SafeAreaView, useSafeAreaInsets } from 'react-native-safe-area-context';
 import { AudioModule, RecordingPresets, useAudioRecorder } from 'expo-audio';
 import { api, ApiError, type Card, type Reply } from '@/lib/api';
 import { useSession } from '@/lib/session';
@@ -14,8 +14,10 @@ import { Mascot } from '@/components/Mascot';
 import { ChecksCard, MiniMap, PlaceTiles, PlanCard } from '@/components/Cards';
 import { SearchSuggestions } from '@/components/SearchSuggestions';
 import { Btn, H, P } from '@/components/ui';
+import { RichText } from '@/components/RichText';
+import { Typing } from '@/components/Typing';
 
-type Msg = { id: string; who: 'user' | 'bot'; text: string; reply?: Reply; messageId?: string };
+type Msg = { id: string; who: 'user' | 'bot'; text: string; reply?: Reply; messageId?: string; login?: boolean };
 
 export default function Wayla() {
   const { q } = useLocalSearchParams<{ q?: string }>();
@@ -29,6 +31,13 @@ export default function Wayla() {
   const list = useRef<FlatList<Msg>>(null);
   const recorder = useAudioRecorder(RecordingPresets.HIGH_QUALITY);
   const consented = !!profile?.ai_consent_at;
+  const insets = useSafeAreaInsets();
+  const [kb, setKb] = useState(false);
+  useEffect(() => {
+    const a = Keyboard.addListener(Platform.OS === 'ios' ? 'keyboardWillShow' : 'keyboardDidShow', () => setKb(true));
+    const b = Keyboard.addListener(Platform.OS === 'ios' ? 'keyboardWillHide' : 'keyboardDidHide', () => setKb(false));
+    return () => { a.remove(); b.remove(); };
+  }, []);
 
   const send = useCallback(async (text: string) => {
     const m = text.trim();
@@ -43,7 +52,10 @@ export default function Wayla() {
       setMsgs((x) => [...x, { id: `b${Date.now()}`, who: 'bot', text: r.reply.text, reply: r.reply, messageId: r.messageId }]);
     } catch (e) {
       const code = e instanceof ApiError ? e.code : '';
-      setMsgs((x) => [...x, { id: `e${Date.now()}`, who: 'bot', text: code === 'rate_limited' ? 'Phew, lots of questions! Give me a few minutes 😊' : t('error') }]);
+      if (code === 'login_required') {
+        Keyboard.dismiss();
+        setMsgs((x) => [...x, { id: `e${Date.now()}`, who: 'bot', login: true, text: "You've used your 2 free questions 🎉 Sign in or create a free account to keep chatting with me." }]);
+      } else setMsgs((x) => [...x, { id: `e${Date.now()}`, who: 'bot', text: code === 'rate_limited' ? 'Phew, lots of questions! Give me a few minutes 😊' : t('error') }]);
     } finally { setBusy(false); }
   }, [busy]);
 
@@ -60,7 +72,11 @@ export default function Wayla() {
         const { text } = await api.transcribe({ audioBase64: toBase64(buf), mimeType: Platform.OS === 'ios' ? 'audio/mp4' : 'audio/mp4', locale: locale() });
         setBusy(false);
         if (text) await send(text);
-      } catch { setBusy(false); Alert.alert(t('error')); }
+      } catch (e) {
+        setBusy(false);
+        if (e instanceof ApiError && e.code === 'login_required') setMsgs((x) => [...x, { id: `e${Date.now()}`, who: 'bot', login: true, text: "You've used your 2 free questions 🎉 Sign in or create a free account to keep chatting with me." }]);
+        else Alert.alert(t('error'));
+      }
       return;
     }
     const p = await AudioModule.requestRecordingPermissionsAsync();
@@ -97,12 +113,14 @@ export default function Wayla() {
         <Mascot size={64} />
         <H size="h1">{t('consentTitle')}</H>
         <P sub>{t('consentBody')}</P>
-        <Pressable onPress={() => router.push('/privacy')}><Text style={{ color: C.maroon, fontWeight: '600' }}>{t('privacy')} ↗</Text></Pressable>
+        <Pressable onPress={() => router.push('/privacy')}><Text style={{ color: C.brand, fontWeight: '600' }}>{t('privacy')} ↗</Text></Pressable>
         <Btn title={t('consentAgree')} onPress={() => update({ ai_consent_at: new Date().toISOString() })} />
         <Btn title={t('consentLater')} kind="ghost" onPress={() => router.replace('/')} />
       </SafeAreaView>
     );
   }
+
+  const lastBotId = [...msgs].reverse().find((m) => m.who === 'bot')?.id;
 
   const renderCard = (c: Card, i: number) => {
     if (c.type === 'checks') return <ChecksCard key={i} card={c} />;
@@ -120,25 +138,44 @@ export default function Wayla() {
           <Text style={{ fontSize: F.tiny, color: C.good }}>● live checks on</Text>
         </View>
       </View>
-      <KeyboardAvoidingView style={{ flex: 1 }} behavior={Platform.OS === 'ios' ? 'padding' : undefined} keyboardVerticalOffset={0}>
-        <FlatList ref={list} data={msgs} keyExtractor={(m) => m.id} contentContainerStyle={{ padding: 16, gap: 12, paddingBottom: 170 }}
+      <KeyboardAvoidingView style={{ flex: 1 }} behavior="padding" keyboardVerticalOffset={0}>
+        <FlatList ref={list} data={msgs} keyExtractor={(m) => m.id} contentContainerStyle={{ padding: 16, gap: 12, paddingBottom: 16 }}
           onContentSizeChange={() => list.current?.scrollToEnd({ animated: true })}
           ListEmptyComponent={<View style={{ alignItems: 'center', gap: 10, marginTop: 60 }}><Mascot size={72} /><H>{t('meetWayla')}</H><P sub style={{ textAlign: 'center' }}>{t('meetSub')}</P></View>}
           renderItem={({ item: m }) => m.who === 'user' ? (
-            <View style={{ alignSelf: 'flex-end', maxWidth: '85%', backgroundColor: C.maroon, borderRadius: 18, borderBottomRightRadius: 6, padding: 12 }}>
+            <View style={{ alignSelf: 'flex-end', maxWidth: '85%', backgroundColor: C.brand, borderRadius: 18, borderBottomRightRadius: 6, padding: 12 }}>
               <Text style={{ color: '#fff', fontSize: F.body }}>{m.text}</Text>
             </View>
           ) : (
             <View style={{ gap: 8 }}>
               {m.reply ? <Text style={{ fontSize: F.tiny, color: C.faint }}>{t('steps')(m.reply.steps.thought, m.reply.steps.liveChecks)}</Text> : null}
               <View style={{ alignSelf: 'flex-start', maxWidth: '92%', backgroundColor: C.card, borderWidth: 1, borderColor: C.line, borderRadius: 18, borderBottomLeftRadius: 6, padding: 12 }}>
-                <Text style={{ fontSize: F.body, color: C.text, lineHeight: 21 }}>{m.text}</Text>
+                <RichText text={m.text} />
               </View>
+              {m.login ? (
+                <View style={{ flexDirection: 'row', gap: 8 }}>
+                  <Btn title="Sign in / Sign up" icon="user" onPress={() => router.push('/account')} style={{ flex: 1 }} />
+                </View>
+              ) : null}
+              {m.reply?.suggestions?.length && m.id === lastBotId && !busy ? (
+                <View style={{ flexDirection: 'row', flexWrap: 'wrap', gap: 8 }}>
+                  {m.reply.suggestions.map((o) => (
+                    <Pressable key={o} onPress={() => send(o)} accessibilityRole="button" accessibilityLabel={o}
+                      style={({ pressed }) => ({ minHeight: 40, paddingHorizontal: 14, borderRadius: 999, borderWidth: 1, borderColor: C.brand, backgroundColor: pressed ? C.brandSoft : C.card, flexDirection: 'row', alignItems: 'center', gap: 6 })}>
+                      <Icon name="sparkle" size={14} color={C.brand} />
+                      <Text style={{ color: C.brand, fontWeight: '600', fontSize: F.small }}>{o}</Text>
+                    </Pressable>
+                  ))}
+                </View>
+              ) : null}
+              {m.reply?.guestLeft === 1 && m.id === lastBotId ? (
+                <Text style={{ fontSize: F.tiny, color: C.sub }}>1 free question left as a guest. <Text onPress={() => router.push('/account')} style={{ color: C.brand, fontWeight: '600' }}>Sign in</Text> to keep chatting.</Text>
+              ) : null}
               {m.reply?.cards.map(renderCard)}
               {m.reply?.sources.length ? (
                 <View style={{ gap: 4 }}>
                   <Text style={{ fontSize: F.tiny, color: C.faint }}>{t('sources')}</Text>
-                  {m.reply.sources.map((s) => <Pressable key={s.uri} onPress={() => Linking.openURL(s.uri)}><Text numberOfLines={1} style={{ fontSize: F.small, color: C.maroon }}>{s.title} ↗</Text></Pressable>)}
+                  {m.reply.sources.map((s) => <Pressable key={s.uri} onPress={() => Linking.openURL(s.uri)}><Text numberOfLines={1} style={{ fontSize: F.small, color: C.brand }}>{s.title} ↗</Text></Pressable>)}
                 </View>
               ) : null}
               {m.reply?.searchSuggestionsHtml ? <SearchSuggestions html={m.reply.searchSuggestionsHtml} /> : null}
@@ -150,15 +187,16 @@ export default function Wayla() {
               ) : null}
             </View>
           )}
-          ListFooterComponent={busy ? <View style={{ flexDirection: 'row', gap: 8, alignItems: 'center' }}><ActivityIndicator color={C.maroon} /><Text style={{ color: C.sub }}>{t('thinking')}</Text></View> : undefined}
+          ListFooterComponent={busy ? <Typing label={t('typing')} /> : undefined}
+          keyboardShouldPersistTaps="handled"
         />
-        <View style={{ position: 'absolute', left: 12, right: 12, bottom: 92, flexDirection: 'row', alignItems: 'center', gap: 6, backgroundColor: C.card, borderRadius: 24, borderWidth: 1, borderColor: C.line2, paddingLeft: 16, paddingRight: 6, minHeight: 54 }}>
+        <View style={{ marginHorizontal: 12, marginTop: 4, marginBottom: kb ? 8 : Math.max(insets.bottom, 12) + 76, flexDirection: 'row', alignItems: 'center', gap: 6, backgroundColor: C.card, borderRadius: 24, borderWidth: 1, borderColor: C.line2, paddingLeft: 16, paddingRight: 6, minHeight: 54 }}>
           <TextInput value={draft} onChangeText={setDraft} placeholder={rec ? t('listening') : t('askWayla')} placeholderTextColor={C.faint} style={{ flex: 1, fontSize: F.body, color: C.text, paddingVertical: 10 }}
             multiline maxLength={2000} onSubmitEditing={() => send(draft)} accessibilityLabel={t('askWayla')} />
           <Pressable onPress={toggleMic} accessibilityRole="button" accessibilityLabel={t('speak')} style={{ width: 44, height: 44, borderRadius: 22, alignItems: 'center', justifyContent: 'center', backgroundColor: rec ? C.badBg : 'transparent' }}>
             <Icon name="mic" color={rec ? C.bad : C.text} size={22} />
           </Pressable>
-          <Pressable onPress={() => send(draft)} disabled={!draft.trim() || busy} accessibilityRole="button" accessibilityLabel={t('send')} style={{ width: 44, height: 44, borderRadius: 22, alignItems: 'center', justifyContent: 'center', backgroundColor: C.maroon, opacity: !draft.trim() || busy ? 0.5 : 1 }}>
+          <Pressable onPress={() => send(draft)} disabled={!draft.trim() || busy} accessibilityRole="button" accessibilityLabel={t('send')} style={{ width: 44, height: 44, borderRadius: 22, alignItems: 'center', justifyContent: 'center', backgroundColor: C.brand, opacity: !draft.trim() || busy ? 0.5 : 1 }}>
             <Icon name="send" color="#fff" size={20} />
           </Pressable>
         </View>

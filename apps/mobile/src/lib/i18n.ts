@@ -5,7 +5,7 @@ export type Locale = 'en' | 'ar' | 'ml';
 const en = {
   hello: 'Marhaba', askWayla: 'Ask Wayla anything…', home: 'Home', wayla: 'Wayla', trip: 'Trip', explore: 'Explore', me: 'Me',
   hereNow: "I'm here now", hereNowSub: 'Ideas around you right now', planWeekend: 'Plan my weekend', flightsHome: 'Flights home', offers: 'Offers', events: 'Events today',
-  thinking: 'Wayla is checking live info…', listening: 'Listening… tap to stop', send: 'Send', speak: 'Speak',
+  thinking: 'Wayla is checking live info…', typing: 'Wayla is typing…', listening: 'Listening… tap to stop', send: 'Send', speak: 'Speak',
   steps: (t: number, c: number) => `Thought through ${t} step${t === 1 ? '' : 's'} · ${c} live check${c === 1 ? '' : 's'}`,
   aiLabel: 'AI reply · can make mistakes', report: 'Report', reported: 'Thanks, we will review it',
   sources: 'Sources', approve: 'Approve plan', reverify: 'Re-check now', verified: 'Verified', needsReview: 'Needs your review', planReady: 'Plan created 🎉',
@@ -24,14 +24,14 @@ type Dict = typeof en;
 const ar: Partial<Dict> = {
   hello: 'مرحبا', askWayla: 'اسأل وايلا أي شيء…', home: 'الرئيسية', wayla: 'وايلا', trip: 'الرحلة', explore: 'استكشف', me: 'حسابي',
   hereNow: 'أنا هنا الآن', hereNowSub: 'أفكار قريبة منك الآن', planWeekend: 'خطط لعطلتي', flightsHome: 'رحلات إلى الوطن', offers: 'العروض', events: 'فعاليات اليوم',
-  thinking: 'وايلا تتحقق من المعلومات الحية…', send: 'إرسال', speak: 'تحدث', aiLabel: 'رد بالذكاء الاصطناعي · قد يخطئ', report: 'إبلاغ', sources: 'المصادر',
+  thinking: 'وايلا تتحقق من المعلومات الحية…', typing: 'وايلا تكتب…', send: 'إرسال', speak: 'تحدث', aiLabel: 'رد بالذكاء الاصطناعي · قد يخطئ', report: 'إبلاغ', sources: 'المصادر',
   approve: 'اعتماد الخطة', startTrip: 'ابدأ الرحلة', endTrip: 'إنهاء الرحلة', covered: 'تمت الزيارة', next: 'التالي', undo: 'تراجع',
   locAllow: 'السماح بالموقع', locManual: 'اختر منطقتي', consentAgree: 'أوافق', consentLater: 'ليس الآن', privacy: 'سياسة الخصوصية',
   deleteAccount: 'حذف حسابي', exportData: 'تنزيل بياناتي', cancel: 'إلغاء', delete: 'حذف', version: 'الإصدار', continue: 'متابعة', language: 'اللغة',
 };
 const ml: Partial<Dict> = {
   hello: 'Hai', askWayla: 'Wayla-yodu enthum chodikku…', hereNow: 'Njan ippo ivide und', hereNowSub: 'Aduthulla nalla sthalangal', planWeekend: 'Weekend plan cheyyu', flightsHome: 'Naattilekku flight',
-  thinking: 'Wayla live info check cheyyunnu…', approve: 'Plan OK aakku', startTrip: 'Trip thudangu', endTrip: 'Trip nirthu', covered: 'Kandu',
+  thinking: 'Wayla live info check cheyyunnu…', typing: 'Wayla type cheyyunnu…', approve: 'Plan OK aakku', startTrip: 'Trip thudangu', endTrip: 'Trip nirthu', covered: 'Kandu',
   consentAgree: 'Sammathichu', consentLater: 'Pinne', continue: 'Munnottu',
 };
 const DICTS: Record<Locale, Partial<Dict>> = { en, ar, ml };

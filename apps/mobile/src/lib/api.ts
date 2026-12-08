@@ -30,7 +30,7 @@ export type Card =
   | { type: 'places'; items: { placeId: string; name: string; category: string; rating?: number; ratingCount?: number; costQarPp?: number; openNow?: boolean; photoUrl?: string | null; photoBy?: string }[] }
   | { type: 'map'; from: string; to: string; minutes: number; km: number; traffic: string; points: { lat: number; lng: number }[] }
   | { type: 'plan'; planId: string; title: string; status: string; stops: { name: string; time: string; checks: Check[] }[]; summary: Check[]; fixes: string[]; issues: string[]; rounds: number };
-export interface Reply { text: string; cards: Card[]; sources: { title: string; uri: string }[]; searchSuggestionsHtml: string | null; steps: { thought: number; liveChecks: number }; aiGenerated: boolean }
+export interface Reply { text: string; cards: Card[]; sources: { title: string; uri: string }[]; searchSuggestionsHtml: string | null; steps: { thought: number; liveChecks: number }; aiGenerated: boolean; suggestions?: string[]; guestLeft?: number | null }
 
 export interface Stop { seq: number; name: string; lat: number; lng: number; plannedStart: string; plannedEnd: string; leaveBy?: string; status: 'pending' | 'arrived' | 'covered' | 'skipped'; checks: Check[]; travelMinFromPrev: number }
 export interface ReplanOpt { id: 'extend' | 'leave_now' | 'skip_next' | 'swap_nearby'; title: string; summary: string; dropped: string[] }

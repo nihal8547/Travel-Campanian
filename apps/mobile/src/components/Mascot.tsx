@@ -11,9 +11,9 @@ export function Mascot({ size = 36 }: { size?: number }) {
   return (
     <Svg width={size} height={size} viewBox="0 0 100 100" accessibilityLabel="Wayla">
       <Polygon points={pts} fill="#E9C987" stroke="#B88A2E" strokeWidth={2} strokeLinejoin="round" />
-      <Circle cx={40} cy={46} r={4} fill="#5E0B24" />
-      <Circle cx={60} cy={46} r={4} fill="#5E0B24" />
-      <Path d="M38 58q12 10 24 0" stroke="#5E0B24" strokeWidth={4} fill="none" strokeLinecap="round" />
+      <Circle cx={40} cy={46} r={4} fill="#163F99" />
+      <Circle cx={60} cy={46} r={4} fill="#163F99" />
+      <Path d="M38 58q12 10 24 0" stroke="#163F99" strokeWidth={4} fill="none" strokeLinecap="round" />
     </Svg>
   );
 }

@@ -38,7 +38,7 @@ export default function Explore() {
         <Pill label={t('flightsHome')} icon="plane" onPress={() => router.push('/flights')} />
       </View>
       {tab === 'events' ? (
-        events === null ? <ActivityIndicator color={C.maroon} /> : events.length === 0 ? <P sub>No verified events in the next 2 weeks yet. Ask Wayla, she can search the web too.</P> :
+        events === null ? <ActivityIndicator color={C.brand} /> : events.length === 0 ? <P sub>No verified events in the next 2 weeks yet. Ask Wayla, she can search the web too.</P> :
           events.map((e) => (
             <Card key={e.id}>
               <View style={s.row}>
@@ -56,7 +56,7 @@ export default function Explore() {
               <Text style={{ fontSize: F.tiny, color: C.faint }}>Verified · {e.source_name}</Text>
             </Card>
           ))
-      ) : offers === null ? <ActivityIndicator color={C.maroon} /> : (
+      ) : offers === null ? <ActivityIndicator color={C.brand} /> : (
         <>
           {offers.verified.map((o) => (
             <Pressable key={o.id} onPress={() => o.url && Linking.openURL(o.url)}>

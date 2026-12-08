@@ -6,9 +6,18 @@ import { HttpError, isUuid, rateLimit, requireUser, str } from '../http.ts';
 import { callsOf, generate, textOf, transcribe, type Content, type Grounding } from '../providers/gemini.ts';
 import { DECLS, runTool, type ToolCtx } from '../wayla/tools.ts';
 import { systemPrompt } from '../wayla/prompt.ts';
+import { splitSuggestions } from '../wayla/suggestions.ts';
 import { inQatar } from '../planner/geo.ts';
 
-const MAX_ROUNDS = 5;
+const MAX_ROUNDS = 6;
+
+/** Guests (no email yet) get a few free questions, then must sign in. Checked here, not only in the app. */
+async function guestQuestionsLeft(userId: string): Promise<number | null> {
+  const [u] = await sql`select is_anonymous from users where id = ${userId}`;
+  if (!u?.is_anonymous) return null;
+  const [c] = await sql`select count(*)::int as n from chat_messages where user_id = ${userId} and role = 'user'`;
+  return Math.max(0, CONFIG.guestFreeChats() - (c?.n ?? 0));
+}
 
 async function consentedProfile(userId: string) {
   const [p] = await sql`select p.locale, p.user_type, p.interests, p.budget_level, p.has_kids, p.transport_pref, p.ai_consent_at, a.name_en as area
@@ -24,6 +33,8 @@ export async function waylaRoutes(app: FastifyInstance) {
     const body = (req.body ?? {}) as { sessionId?: string; message?: string; location?: { lat: number; lng: number }; locale?: string };
     const message = str(body.message).trim().slice(0, 2000);
     if (!message) throw new HttpError(400, 'empty_message');
+    const guestLeft = await guestQuestionsLeft(user.id);
+    if (guestLeft === 0) throw new HttpError(403, 'login_required', 'Sign in to keep chatting with Wayla');
     await rateLimit(user.id, 'chat', 3600, CONFIG.maxChatPerUserPerHour());
     const profile = await consentedProfile(user.id);
 
@@ -65,12 +76,16 @@ export async function waylaRoutes(app: FastifyInstance) {
       contents.push({ role: 'user', parts: results.map((x) => ({ functionResponse: { name: x.name, id: x.id, response: x.response } })) });
     }
     if (!text) text = "Sorry, I couldn't finish that check right now. Could you try again in a moment? 🙏";
+    const split = splitSuggestions(text);
+    text = split.text || text;
 
     const seen = new Set<string>();
     const cards = ctx.cards.filter((c) => { const k = JSON.stringify(c); if (seen.has(k)) return false; seen.add(k); return true; });
     const reply = {
       text, cards, sources: grounding.sources.slice(0, 5), searchSuggestionsHtml: grounding.searchSuggestionsHtml ?? null,
       steps: { thought: Math.max(1, steps), liveChecks: ctx.liveChecks + (grounding.sources.length ? 1 : 0) }, aiGenerated: true,
+      suggestions: split.suggestions,
+      guestLeft: guestLeft === null ? null : guestLeft - 1,
     };
     const [, saved] = await sql.begin(async (tx) => [
       await tx`insert into chat_messages (session_id, user_id, role, text) values (${sessionId}, ${user.id}, 'user', ${message})`,
@@ -85,6 +100,7 @@ export async function waylaRoutes(app: FastifyInstance) {
     const b = (req.body ?? {}) as { audioBase64?: string; mimeType?: string; locale?: string };
     if (!b.audioBase64 || b.audioBase64.length > 4_000_000) throw new HttpError(400, 'audio_too_large');
     if (!/^audio\//.test(str(b.mimeType))) throw new HttpError(400, 'bad_mime');
+    if ((await guestQuestionsLeft(user.id)) === 0) throw new HttpError(403, 'login_required', 'Sign in to keep chatting with Wayla');
     await consentedProfile(user.id);
     await rateLimit(user.id, 'voice', 3600, 60);
     return { text: await transcribe(b.audioBase64, str(b.mimeType), str(b.locale, 'en')) };

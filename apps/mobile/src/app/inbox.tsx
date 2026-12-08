@@ -23,8 +23,8 @@ export default function Inbox() {
       {items?.length === 0 ? <P sub>Nothing yet. Trip reminders, fare alerts and your Weekend Drop show up here.</P> : null}
       {items?.map((n) => (
         <Pressable key={n.id} onPress={() => { const u = n.data?.url; if (typeof u === 'string' && u.startsWith('/')) router.push(u as never); }}>
-          <Card style={{ flexDirection: 'row', gap: 12, alignItems: 'flex-start', borderColor: n.read_at ? C.line : C.maroon }}>
-            <IconDot name={icon(n.kind)} fg={C.maroon} bg="#F8EEF1" />
+          <Card style={{ flexDirection: 'row', gap: 12, alignItems: 'flex-start', borderColor: n.read_at ? C.line : C.brand }}>
+            <IconDot name={icon(n.kind)} fg={C.brand} bg="#EAF1FD" />
             <View style={{ flex: 1, gap: 2 }}>
               <Text style={{ fontWeight: '700', fontSize: F.body, color: C.text }}>{n.title}</Text>
               <P sub small>{n.body}</P>

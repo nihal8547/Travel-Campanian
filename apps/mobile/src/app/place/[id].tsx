@@ -13,7 +13,7 @@ export default function Place() {
   const [err, setErr] = useState(false);
   useEffect(() => { api.place(id, locale() === 'ar' ? 'ar' : 'en').then(setP).catch(() => setErr(true)); }, [id]);
   if (err) return <Screen bottomNav={false}><P sub>Could not load this place right now.</P></Screen>;
-  if (!p) return <Screen bottomNav={false}><ActivityIndicator color={C.maroon} /></Screen>;
+  if (!p) return <Screen bottomNav={false}><ActivityIndicator color={C.brand} /></Screen>;
   return (
     <Screen bottomNav={false}>
       <ScrollView horizontal showsHorizontalScrollIndicator={false} contentContainerStyle={{ gap: 8 }}>

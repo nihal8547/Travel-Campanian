@@ -49,9 +49,9 @@ export default function Profile() {
         </View>
       </Card>
       <Card>
-        <View style={[s.row, { justifyContent: 'space-between' }]}><P style={{ flex: 1 }}>{t('weekendDrop')}</P><Switch value={profile.weekend_drop} onValueChange={(v) => toggle('weekend_drop', v)} trackColor={{ true: C.maroon }} /></View>
-        <View style={[s.row, { justifyContent: 'space-between' }]}><P style={{ flex: 1 }}>{t('fareAlerts')}</P><Switch value={profile.fare_alerts_push} onValueChange={(v) => toggle('fare_alerts_push', v)} trackColor={{ true: C.maroon }} /></View>
-        <View style={[s.row, { justifyContent: 'space-between' }]}><P style={{ flex: 1 }}>AI assistant (Wayla)</P><Switch value={!!profile.ai_consent_at} onValueChange={(v) => update({ ai_consent_at: v ? new Date().toISOString() : null })} trackColor={{ true: C.maroon }} /></View>
+        <View style={[s.row, { justifyContent: 'space-between' }]}><P style={{ flex: 1 }}>{t('weekendDrop')}</P><Switch value={profile.weekend_drop} onValueChange={(v) => toggle('weekend_drop', v)} trackColor={{ true: C.brand }} /></View>
+        <View style={[s.row, { justifyContent: 'space-between' }]}><P style={{ flex: 1 }}>{t('fareAlerts')}</P><Switch value={profile.fare_alerts_push} onValueChange={(v) => toggle('fare_alerts_push', v)} trackColor={{ true: C.brand }} /></View>
+        <View style={[s.row, { justifyContent: 'space-between' }]}><P style={{ flex: 1 }}>AI assistant (Wayla)</P><Switch value={!!profile.ai_consent_at} onValueChange={(v) => update({ ai_consent_at: v ? new Date().toISOString() : null })} trackColor={{ true: C.brand }} /></View>
       </Card>
       <Card>
         <Text style={{ fontWeight: '700' }}>Account</Text>

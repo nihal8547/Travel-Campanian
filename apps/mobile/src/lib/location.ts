@@ -57,7 +57,7 @@ export async function startTracking(onUpdate: (r: Awaited<ReturnType<typeof onPi
       distanceInterval: 40,
       deferredUpdatesInterval: 60_000,
       pausesUpdatesAutomatically: true,
-      foregroundService: { notificationTitle: 'Wayla trip is running', notificationBody: 'Marking your stops as covered. End the trip to stop.', notificationColor: '#7A1131', killServiceOnDestroy: true },
+      foregroundService: { notificationTitle: 'Wayla trip is running', notificationBody: 'Marking your stops as covered. End the trip to stop.', notificationColor: '#1F5FD1', killServiceOnDestroy: true },
     });
   } catch {
     /* fall through to foreground watcher */

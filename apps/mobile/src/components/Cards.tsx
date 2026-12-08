@@ -33,7 +33,7 @@ export function ChecksCard({ card }: { card: Extract<Card, { type: 'checks' }> }
         <View style={{ flexDirection: 'row', flexWrap: 'wrap', gap: 8 }}>
           {card.actions.map((a) => (
             <Pressable key={a.url} onPress={() => Linking.openURL(a.url)} accessibilityRole="link" style={{ minHeight: 40, paddingHorizontal: 12, borderRadius: 12, backgroundColor: C.plainBg, justifyContent: 'center' }}>
-              <Text style={{ color: C.maroon, fontWeight: '600', fontSize: F.small }}>{a.label} ↗</Text>
+              <Text style={{ color: C.brand, fontWeight: '600', fontSize: F.small }}>{a.label} ↗</Text>
             </Pressable>
           ))}
         </View>
@@ -48,7 +48,7 @@ export function PlaceTiles({ card }: { card: Extract<Card, { type: 'places' }> }
     <ScrollView horizontal showsHorizontalScrollIndicator={false} contentContainerStyle={{ gap: 10 }}>
       {card.items.map((p) => (
         <Pressable key={p.placeId} onPress={() => router.push(`/place/${encodeURIComponent(p.placeId)}`)} accessibilityRole="button" accessibilityLabel={p.name}
-          style={{ width: 150, height: 120, borderRadius: 18, overflow: 'hidden', backgroundColor: C.maroon }}>
+          style={{ width: 150, height: 120, borderRadius: 18, overflow: 'hidden', backgroundColor: C.brand }}>
           {p.photoUrl ? <Image source={{ uri: p.photoUrl }} style={{ position: 'absolute', width: '100%', height: '100%' }} /> : null}
           <View style={{ position: 'absolute', left: 0, right: 0, bottom: 0, padding: 10, backgroundColor: 'rgba(0,0,0,0.38)' }}>
             <Text numberOfLines={1} style={{ color: '#fff', fontWeight: '700', fontSize: 13.5 }}>{p.name}</Text>
@@ -82,12 +82,12 @@ export function MiniMap({ card }: { card: Extract<Card, { type: 'map' }> }) {
   const col = card.traffic === 'heavy' ? C.bad : card.traffic === 'moderate' ? C.warn : C.good;
   return (
     <Box style={{ padding: 12 }}>
-      <View style={{ height: H, borderRadius: 14, backgroundColor: '#F3F1EC', overflow: 'hidden' }}>
+      <View style={{ height: H, borderRadius: 14, backgroundColor: '#EEF2F8', overflow: 'hidden' }}>
         <Svg width="100%" height={H} viewBox={`0 0 ${W} ${H}`}>
           <Path d={d.path} stroke="#fff" strokeWidth={7} fill="none" strokeLinecap="round" strokeLinejoin="round" />
           <AnimatedPath d={d.path} stroke={col} strokeWidth={4} fill="none" strokeLinecap="round" strokeLinejoin="round" strokeDasharray="600" strokeDashoffset={prog as unknown as number} />
           <Circle cx={d.a[0]} cy={d.a[1]} r={6} fill="#fff" stroke={C.text} strokeWidth={2} />
-          <Circle cx={d.b[0]} cy={d.b[1]} r={7} fill={C.maroon} />
+          <Circle cx={d.b[0]} cy={d.b[1]} r={7} fill={C.brand} />
         </Svg>
       </View>
       <View style={[s.row, { justifyContent: 'space-between' }]}>
@@ -116,14 +116,14 @@ export function PlanCard({ card, onApprove, approving }: { card: Extract<Card, {
       {card.stops.map((st, i) => (
         <View key={i} style={[s.row, { paddingVertical: 2 }]}>
           <Text style={{ width: 64, color: C.sub, fontSize: F.small }}>{st.time}</Text>
-          <View style={{ width: 8, height: 8, borderRadius: 4, backgroundColor: C.maroon }} />
+          <View style={{ width: 8, height: 8, borderRadius: 4, backgroundColor: C.brand }} />
           <Text style={{ flex: 1, fontWeight: '600' }}>{st.name}</Text>
         </View>
       ))}
       {card.summary.map((c) => <CheckRow key={c.key} c={c} />)}
       {card.fixes.length ? <P small sub>Wayla fixed: {card.fixes.join('; ')}</P> : null}
       {card.issues.length ? <P small style={{ color: C.warn }}>{card.issues.join('; ')}</P> : null}
-      <Pressable onPress={onApprove} disabled={approving} accessibilityRole="button" style={{ minHeight: 46, borderRadius: 14, backgroundColor: C.maroon, alignItems: 'center', justifyContent: 'center', opacity: approving ? 0.6 : 1 }}>
+      <Pressable onPress={onApprove} disabled={approving} accessibilityRole="button" style={{ minHeight: 46, borderRadius: 14, backgroundColor: C.brand, alignItems: 'center', justifyContent: 'center', opacity: approving ? 0.6 : 1 }}>
         <Text style={{ color: '#fff', fontWeight: '700' }}>{ok ? t('approve') : t('reverify')}</Text>
       </Pressable>
     </Box>

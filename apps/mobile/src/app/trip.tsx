@@ -101,7 +101,7 @@ export default function Trip() {
         const here = st.status === 'arrived';
         return (
           <Card key={st.seq} style={{ flexDirection: 'row', gap: 12, alignItems: 'center', opacity: st.status === 'skipped' ? 0.5 : 1 }}>
-            <IconDot name={covered ? 'check' : here ? 'pin' : 'clock'} fg={covered ? C.good : here ? C.maroon : C.sub} bg={covered ? C.goodBg : here ? '#F8EEF1' : C.plainBg} size={38} />
+            <IconDot name={covered ? 'check' : here ? 'pin' : 'clock'} fg={covered ? C.good : here ? C.brand : C.sub} bg={covered ? C.goodBg : here ? '#EAF1FD' : C.plainBg} size={38} />
             <View style={{ flex: 1 }}>
               <Text style={{ fontWeight: '700', fontSize: F.h3, textDecorationLine: st.status === 'skipped' ? 'line-through' : 'none' }}>{st.name}</Text>
               <P small sub>{clock(st.plannedStart)} – {clock(st.plannedEnd)}{st.leaveBy && !covered ? ` · ${t('leaveBy')} ${clock(st.leaveBy)}` : ''}</P>

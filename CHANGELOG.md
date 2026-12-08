@@ -1,5 +1,16 @@
 # Changelog
 
+## 1.2.0 (versionCode 3) · 2026-12-08
+Fixes and polish from the 1.1.0 phone test.
+- Android back button now goes to the previous screen (other tabs go back to Home); only Home closes the app.
+- Chat box moves up above the keyboard; the bottom bar hides while typing.
+- "Wayla is typing…" bubble with animated dots.
+- Tap-to-choose suggestions: when Wayla asks you to choose (e.g. Culture / Outdoor / Food), the options show as buttons. You can still type.
+- Wayla replies are short: one line plus up to 4 icon bullets, names in bold. No more walls of text.
+- Wayla checks weather, traffic and best spots together and answers in one reply.
+- Guests get 2 free Wayla questions, then sign in / sign up (checked on the server too; `GUEST_FREE_CHATS`).
+- New blue theme and app icon; redesigned Home (hero card, quick-start grid, offers, "Try asking" ideas).
+
 ## 1.1.0 (versionCode 2) · 2026-12-08
 Backend moved to your own VPS. No Supabase, no Firebase.
 - New self-hosted backend (`backend/`): Node.js API + PostgreSQL/PostGIS + scheduled-jobs worker, all features kept.

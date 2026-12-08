@@ -2,13 +2,13 @@
   "expo": {
     "name": "Wayla",
     "slug": "travel-app-",
-    "version": "1.1.0",
+    "version": "1.2.0",
     "orientation": "portrait",
     "icon": "./assets/images/icon.png",
     "scheme": "wayla",
     "userInterfaceStyle": "light",
     "description": "Wayla: your Gen-Z buddy for weekends in Qatar. Plan with live weather, traffic and reviews, find events, offers and flights home.",
-    "primaryColor": "#7A1131",
+    "primaryColor": "#1F5FD1",
     "ios": {
       "bundleIdentifier": "qa.wayla.app",
       "buildNumber": "1",
@@ -21,9 +21,9 @@
     },
     "android": {
       "package": "qa.wayla.app",
-      "versionCode": 2,
+      "versionCode": 3,
       "adaptiveIcon": {
-        "backgroundColor": "#7A1131",
+        "backgroundColor": "#1F5FD1",
         "foregroundImage": "./assets/images/android-icon-foreground.png",
         "monochromeImage": "./assets/images/android-icon-monochrome.png"
       },
@@ -44,14 +44,14 @@
         "android.permission.SYSTEM_ALERT_WINDOW",
         "android.permission.FOREGROUND_SERVICE_MEDIA_PLAYBACK"
       ],
-      "predictiveBackGestureEnabled": true
+      "predictiveBackGestureEnabled": false
     },
     "plugins": [
       "expo-router",
       [
         "expo-splash-screen",
         {
-          "backgroundColor": "#FAFAF8",
+          "backgroundColor": "#F6F8FC",
           "image": "./assets/images/splash-icon.png",
           "imageWidth": 120
         }
@@ -67,7 +67,7 @@
       [
         "expo-notifications",
         {
-          "color": "#7A1131",
+          "color": "#1F5FD1",
           "icon": "./assets/images/android-icon-monochrome.png"
         }
       ],

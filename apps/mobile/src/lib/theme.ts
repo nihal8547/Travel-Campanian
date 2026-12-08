@@ -1,20 +1,22 @@
-// Clean minimal theme v3 (matches the design canvas): off-white, white cards, hairlines, maroon + gold accents.
+// Clean minimal theme v4 (blue, Nihal 2026-12-08): cool off-white, white cards, hairlines, blue + gold accents.
 export const C = {
-  bg: '#FAFAF8',
+  bg: '#F6F8FC',
   card: '#FFFFFF',
-  line: '#EFEFEB',
-  line2: '#E4E4DF',
-  text: '#1D1B1A',
-  sub: '#6B6660',
-  faint: '#9A948D',
-  maroon: '#7A1131',
-  maroonDark: '#5E0B24',
+  line: '#E9EDF4',
+  line2: '#DCE2EC',
+  text: '#111827',
+  sub: '#5B6474',
+  faint: '#8F98A8',
+  brand: '#1F5FD1',
+  brandDark: '#163F99',
+  brandSoft: '#EAF1FD',
+  sky: '#4F8BF5',
   gold: '#E9C987',
   goldDeep: '#B88A2E',
   good: '#0F5E4C', goodBg: '#E3F1EC',
   warn: '#9A4A00', warnBg: '#FFF1DE',
   bad: '#A61B1B', badBg: '#FBEBEB',
-  plainBg: '#F1ECE2',
+  plainBg: '#EEF1F6',
 };
 export const R = { card: 18, pill: 999, btn: 14 };
 export const shadow = { shadowColor: '#111', shadowOpacity: 0.045, shadowRadius: 12, shadowOffset: { width: 0, height: 4 }, elevation: 1 };

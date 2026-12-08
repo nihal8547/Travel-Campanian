@@ -1,6 +1,6 @@
 import '@/lib/location'; // registers the trip background task at startup
 import React, { useEffect } from 'react';
-import { ActivityIndicator, View } from 'react-native';
+import { ActivityIndicator, BackHandler, View } from 'react-native';
 import { Stack, router, usePathname } from 'expo-router';
 import { StatusBar } from 'expo-status-bar';
 import * as SplashScreen from 'expo-splash-screen';
@@ -21,6 +21,15 @@ function Gate() {
     SplashScreen.hideAsync().catch(() => {});
     if (!onboarded && !['/onboarding', '/location', '/privacy', '/account'].includes(path)) router.replace('/onboarding');
   }, [ready, onboarded, path]);
+  // Android back: go to the previous screen; from another tab go Home; only Home closes the app.
+  useEffect(() => {
+    const sub = BackHandler.addEventListener('hardwareBackPress', () => {
+      if (router.canGoBack()) { router.back(); return true; }
+      if (path !== '/' && onboarded) { router.replace('/'); return true; }
+      return false;
+    });
+    return () => sub.remove();
+  }, [path, onboarded]);
   useEffect(() => {
     setupChannels().catch(() => {});
     const sub = Notifications.addNotificationResponseReceivedListener((r) => {
@@ -29,7 +38,7 @@ function Gate() {
     });
     return () => sub.remove();
   }, []);
-  if (!ready) return <View style={{ flex: 1, alignItems: 'center', justifyContent: 'center', backgroundColor: C.bg }}><ActivityIndicator color={C.maroon} /></View>;
+  if (!ready) return <View style={{ flex: 1, alignItems: 'center', justifyContent: 'center', backgroundColor: C.bg }}><ActivityIndicator color={C.brand} /></View>;
   return (
     <>
       <Stack screenOptions={{ headerShown: false, contentStyle: { backgroundColor: C.bg }, animation: 'fade' }} />
