@@ -34,7 +34,7 @@ export async function generate(opts: {
 }): Promise<{ content: Content; grounding: Grounding; blocked?: string }> {
   const tools: Record<string, unknown>[] = [];
   if (opts.functions?.length) tools.push({ functionDeclarations: opts.functions });
-  if (opts.googleSearch) tools.push({ googleSearch: {} });
+  if (opts.googleSearch && Deno.env.get('GEMINI_SEARCH') !== 'off') tools.push({ googleSearch: {} });
   const body: Record<string, unknown> = {
     contents: opts.contents,
     generationConfig: {
@@ -52,11 +52,20 @@ export async function generate(opts: {
   if (tools.length) body.tools = tools;
   if (opts.system) body.systemInstruction = { parts: [{ text: opts.system }] };
 
-  const res = await fetch(`${BASE}/${opts.model ?? CONFIG.geminiModel()}:generateContent`, {
+  const post = () => fetch(`${BASE}/${opts.model ?? CONFIG.geminiModel()}:generateContent`, {
     method: 'POST',
     headers: { 'Content-Type': 'application/json', 'x-goog-api-key': env('GEMINI_API_KEY') },
     body: JSON.stringify(body),
   });
+  let res = await post();
+  // Free-tier keys may have no Google Search grounding quota: degrade to our own tools only.
+  if (res.status === 429 && opts.googleSearch) {
+    const rest = tools.filter((t) => !('googleSearch' in t));
+    if (rest.length) body.tools = rest; else delete body.tools;
+    console.warn(JSON.stringify({ gemini: 'search_quota', fallback: 'no_search' }));
+    res = await post();
+  }
+  if (res.status === 503) { await new Promise((r) => setTimeout(r, 1200)); res = await post(); }
   if (!res.ok) throw new Error(`gemini ${res.status} ${(await res.text()).slice(0, 200)}`);
   const r = (await res.json()) as GenResponse;
   if (r.promptFeedback?.blockReason) return { content: { role: 'model', parts: [] }, grounding: { sources: [] }, blocked: r.promptFeedback.blockReason };
